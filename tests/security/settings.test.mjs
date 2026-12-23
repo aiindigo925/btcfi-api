@@ -28,7 +28,7 @@ test('payments on: MCP still wants a key, and the data of people still theirs', 
 
 const ask = (host, port, { path: p = '/webhook', method = 'POST', secret, body = '{"update_id":1}' } = {}) => new Promise((ok) => {
   const r = http.request({ host, port, path: p, method, timeout: 2000, headers: secret ? { 'x-telegram-bot-api-secret-token': secret } : {} }, (res) => { res.resume(); res.on('end', () => ok(res.statusCode)); });
-  r.on('error', (e) => ok(e.code)); r.on('timeout', () => r.destroy(new Error('timeout'))); r.end(method === 'POST' ? body : undefined);
+  r.on('error', (e) => ok(e.code)); r.on('timeout', () => r.destroy(Object.assign(new Error('timeout'), { code: 'TIMEOUT' }))); r.end(method === 'POST' ? body : undefined);
 });
 const startBot = async (env) => {
   const port = await freePort();
@@ -42,8 +42,9 @@ test('the bot on the Mac: only this machine, only with the secret, and still rea
   try {
     for (const host of ['127.0.0.1', 'localhost']) assert.equal(await ask(host, b.port, { path: '/health', method: 'GET' }), 200, b.log());
     assert.deepEqual([await ask('localhost', b.port), await ask('localhost', b.port, { secret: 'wrong' }), await ask('localhost', b.port, { secret: 'a-good-secret-for-the-test', body: '{}' })], [403, 403, 400]);
-    const card = Object.values(networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal);
-    if (card) assert.equal(await ask(card.address, b.port, { path: '/health', method: 'GET' }), 'ECONNREFUSED');
+    assert.match(b.log(), /Webhook server on 127\.0\.0\.1:/);
+    // on every other address of this machine nothing answers: refused, or silence (the firewall of a Mac in stealth mode, a VPN card)
+    for (const i of Object.values(networkInterfaces()).flat().filter((x) => x.family === 'IPv4' && !x.internal)) { const got = await ask(i.address, b.port, { path: '/health', method: 'GET' }); assert.notEqual(typeof got, 'number', `the bot answered on a network card: ${got}`); }
   } finally { await b.stop(); }
 });
 test('the bot refuses to start without a secret', { timeout: 40_000 }, async () => {
