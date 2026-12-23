@@ -12,7 +12,7 @@ Thanks for your interest in contributing! This document provides guidelines for 
    ```
 3. **Install** dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 4. **Configure** environment:
    ```bash
@@ -31,9 +31,10 @@ Thanks for your interest in contributing! This document provides guidelines for 
    git checkout -b feat/my-feature
    ```
 2. Make your changes
-3. Run linting:
+3. Check the types and run the tests (they need `redis-server`; nothing leaves your computer):
    ```bash
-   npm run lint
+   npx tsc --noEmit
+   node --test --test-concurrency=1 tests/security/*.test.mjs
    ```
 4. Run security audit:
    ```bash
@@ -50,7 +51,7 @@ Use conventional commits:
 - `fix: resolve rate limiting edge case`
 - `docs: update API reference`
 - `refactor: optimize mempool query`
-- `test: add coverage for risk scoring`
+- `test: add coverage for address patterns`
 - `chore: update dependencies`
 
 ## Pull Request Guidelines
@@ -58,20 +59,20 @@ Use conventional commits:
 - PRs should target `main`
 - Include a clear description of what changed and why
 - Add or update tests for new endpoints
-- Ensure `npm run lint` passes
-- Ensure `npm run security-audit` passes
+- Ensure the type check and the tests pass
+- Ensure `npm run lint:lockfile` passes and `npm audit` shows nothing new
 - Keep PRs focused — one feature or fix per PR
 - Reference any related issues
 
 ## Adding a New Endpoint
 
-1. Create the route handler in `app/api/v1/<endpoint>/route.ts`
+1. Create the route handler in `src/app/api/v1/<endpoint>/route.ts`
 2. Add input validation and error handling
 3. Wrap the route in `locked`, add it to `src/lib/routes.ts` and its price to `src/lib/x402.ts`
-4. Update `llms.txt` in `public/`
-5. Update `docs/ARCHITECTURE.md`
-6. Add tests
-7. Update the OpenAPI spec if applicable
+4. Add it to [docs/API.md](docs/API.md); a test compares that list with the code
+5. Update `llms.txt` and `openapi.json` in `public/`
+6. Update [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) if the way of a request changes
+7. Add tests
 
 ## Code Style
 
@@ -79,14 +80,15 @@ Use conventional commits:
 - No `any` types — use proper type definitions
 - Prefer functional patterns
 - Handle errors explicitly — no silent failures
-- Use the existing encryption and signing utilities
+- No made-up values: what the source does not say is `null` or an error
+- Use the existing helpers for keys, limits and passes
 
 ## Security
 
 - Never commit API keys, tokens, or secrets
 - Report security vulnerabilities privately to **security@aiindigo.com**
 - Do not disclose vulnerabilities publicly until a fix is released
-- Follow the security model in `docs/SECURITY.md`
+- Follow the security model in [docs/SECURITY.md](docs/SECURITY.md)
 
 ## Code of Conduct
 

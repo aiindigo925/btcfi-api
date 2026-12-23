@@ -7,7 +7,7 @@ Bitcoin data for agents. No tokens. Just ship.
 No signup needed.
 
 - **Telegram Bot:** [@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot) — `/price`, `/fees`, `/mempool`, `/address`, `/tx`, `/whale`, `/risk`, `/network`, `/help` and more, also inline
-- **Whale Alerts:** [@BTCFi_Whales](https://t.me/BTCFi_Whales) — Large transactions, posted every 15 min
+- **Whale Alerts:** [@BTCFi_Whales](https://t.me/BTCFi_Whales) — Large transactions, a look every 15 minutes
 - **Dashboard:** [btcfi.aiindigo.com/dashboard](https://btcfi.aiindigo.com/dashboard) — Live overview, address lookup, fee calculator
 
 ## MCP (hosted, nothing to install)
@@ -49,14 +49,15 @@ curl https://btcfi.aiindigo.com/api/v1/fees
 curl -H "X-API-Key: btcfi_your_key" https://btcfi.aiindigo.com/api/v1/block/latest
 ```
 
-What is free and what needs a key: [README.md](README.md).
+What is free and what needs a key: [docs/API.md](docs/API.md).
 
 ## Links
 
-- API Docs: https://btcfi.aiindigo.com/api/v1
+- All addresses: [docs/API.md](docs/API.md)
+- API index: https://btcfi.aiindigo.com/api/v1
 - OpenAPI Spec: https://btcfi.aiindigo.com/openapi.json
 - MCP: `https://btcfi.aiindigo.com/api/mcp`
-- Security: [SECURITY.md](./SECURITY.md)
+- Security: [docs/SECURITY.md](docs/SECURITY.md)
 
 ---
 

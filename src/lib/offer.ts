@@ -1,5 +1,5 @@
 /**
- * What we offer, in one place (Ai, 2026-12-24). No imports, so that every file can use it.
+ * What we offer, in one place (2026-12-24). No imports, so that every file can use it.
  *
  * OFFERED: closed because the answers were not real: no staking contract, no zero-knowledge proofs, invented Runes numbers, fixed Solv
  * texts; market: MVRV, SOPR, NUPL, buy/sell signal, coin age of the supply and the profit of a portfolio, all guessed from about 25 coins

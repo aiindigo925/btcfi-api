@@ -1,4 +1,4 @@
-/** What happens when a setting is missing or wrong, the bot on the Mac, and the tool for old portfolios. */
+/** What happens when a setting is missing or wrong, the self-hosted bot, and the tool for old portfolios. */
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import http from 'node:http';
@@ -37,13 +37,13 @@ const startBot = async (env) => {
   for (let i = 0; i < 100 && p.exitCode === null && !/Webhook server on/.test(log); i++) await new Promise((r) => setTimeout(r, 100));
   return { port, log: () => log, code: () => p.exitCode, stop: async () => { p.kill(); await exit; } };
 };
-test('the bot on the Mac: only this machine, only with the secret, and still reachable as localhost', { timeout: 40_000 }, async () => {
+test('the self-hosted bot: only this machine, only with the secret, and still reachable as localhost', { timeout: 40_000 }, async () => {
   const b = await startBot({ TELEGRAM_SECRET_TOKEN: 'a-good-secret-for-the-test' });
   try {
     for (const host of ['127.0.0.1', 'localhost']) assert.equal(await ask(host, b.port, { path: '/health', method: 'GET' }), 200, b.log());
     assert.deepEqual([await ask('localhost', b.port), await ask('localhost', b.port, { secret: 'wrong' }), await ask('localhost', b.port, { secret: 'a-good-secret-for-the-test', body: '{}' })], [403, 403, 400]);
     assert.match(b.log(), /Webhook server on 127\.0\.0\.1:/);
-    // on every other address of this machine nothing answers: refused, or silence (the firewall of a Mac in stealth mode, a VPN card)
+    // on every other address of this machine nothing answers: refused, or silence (a firewall in stealth mode, a VPN card)
     for (const i of Object.values(networkInterfaces()).flat().filter((x) => x.family === 'IPv4' && !x.internal)) { const got = await ask(i.address, b.port, { path: '/health', method: 'GET' }); assert.notEqual(typeof got, 'number', `the bot answered on a network card: ${got}`); }
   } finally { await b.stop(); }
 });

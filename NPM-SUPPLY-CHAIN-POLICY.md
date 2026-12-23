@@ -110,9 +110,9 @@ which npm  # Should show npq-hero path
 npm install axios@1.13.5 --dry-run 2>&1 | head -10
 
 # 3. Check policy file exists
-ls -la ~/btcfi-api/NPM-SUPPLY-CHAIN-POLICY.md
+ls -la NPM-SUPPLY-CHAIN-POLICY.md
 ```
 
 ## Questions?
 
-Contact: security process via simulation sentinel
+Contact: security@aiindigo.com

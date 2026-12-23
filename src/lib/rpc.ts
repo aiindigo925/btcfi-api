@@ -1,8 +1,7 @@
 /**
  * Centralized RPC Configuration
  *
- * Solana: only the free public address of Solana, no key and no setting (Ai, 2026-12-24). Whistle is out: it did not answer, and its
- * key stood in SOLANA_RPC_URL, which the public index printed. That setting has no effect any more.
+ * Solana: only the free public address of Solana, no key and no setting. SOLANA_RPC_URL has no effect any more (2026-12-24).
  * EVM chains: configurable via environment variables.
  */
 

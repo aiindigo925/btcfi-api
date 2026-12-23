@@ -1,12 +1,10 @@
 /**
  * BTCFi Telegram Bot — Local Webhook Server
  *
- * Runs on the Mac, receives Telegram updates through the Cloudflare tunnel.
- * API calls go to Vercel (btcfi.aiindigo.com) — no self-referencing.
+ * A self-hosted bot process. It receives Telegram updates and calls the public API (btcfi.aiindigo.com).
  *
- * Port: 3400, on 127.0.0.1 only (2026-12-24: it listened on every network card of the Mac)
- * CF tunnel: btcfi-bot.aiindigo.com → localhost:3400
- * Start: cd ~/btcfi-api && npx tsx scripts/telegram-bot-webhook.ts
+ * It listens on 127.0.0.1 only; PORT sets the port. Put your own HTTPS proxy in front of it for Telegram.
+ * Start, in the folder of this repository: npx tsx scripts/telegram-bot-webhook.ts
  *
  * Needs TELEGRAM_BOT_TOKEN and TELEGRAM_SECRET_TOKEN (the secret_token that was given to Telegram with setWebhook). Without the
  * secret it does not start: everybody who knew the address could send made-up messages in the name of any chat.

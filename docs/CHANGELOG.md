@@ -1,5 +1,89 @@
 # BTCFi API — Changelog
 
+Older entries describe their version as it was then. Much of what they name is closed today; see [API.md](API.md).
+
+## v5.0.0 (2026-12-24)
+
+The version field in the answers of the API and in `package.json` still says 3.0.0. The numbers here count the releases of the whole project.
+
+**Only real data, access by API key, and a second lock on every route that needs a key. Several answers have changed: please read the first part if you use the API.**
+
+### What changes for you
+
+**Access**
+- Everything except the free reads needs an API key. Ask at https://aiindigo.com/contact and send it in the header `X-API-Key`.
+- Free without a key, for each visitor and hour: fees, mempool, network and whales 180 each, fee queue 60, one address 30, counts of an address 20, `/safe` 20.
+- Keys work now; before, a mistake made the API refuse them. Daily limits: free 100, Pro 1,000, Enterprise none. Every key has 100 calls a minute.
+- Payments per call (x402) are switched off.
+- Portfolios, alerts and webhooks belong to the key that saved them.
+
+**Closed, answer 410**
+- Staking, zero-knowledge proofs, Runes, Ordinals, Solv, Taproot assets.
+- Market signals: `mvrv`, `sopr`, `nupl`, `signal`, `history`, `hodl-waves`.
+- Names of address owners (`entity`), risk scores (`risk`), threat levels (`security/threat`), Lightning fee estimates (`lightning/routing-fee`).
+- The reason is the same for all: the numbers were estimates, fixed texts or not backed by a real source.
+
+**New**
+- `/api/v1/intelligence/activity/{addr}`: counts of an address, in place of the risk score.
+- `/api/v1/intelligence/patterns/{addr}`: what 8 plain rules see, in place of the threat level.
+- `/api/v1/safe` works for everybody and uses the same rules.
+
+**Changed answers**
+
+| Address | Gone | New or changed |
+|---|---|---|
+| `intelligence/fees` | `mempoolPressure`, `congestionLevel`; in `predictions`: `predictedFeeRate`, `confidence` | `blocksWaiting`, `rule`; in `predictions`: `blocks`, `feeRate`. It shows the queue now, no forecast |
+| `intelligence/whales` | `signal`, `signalReason` | `pattern`, `patternText`: what the transaction looks like, no "buy" or "sell" |
+| `intelligence/network` | `congestion`, `hashrateTrend`, `estimatedChange` | `mempool.blocksWaiting`, `expectedChangePercent` |
+| `intelligence/mempool-intel` | `congestionScore`, `congestionLevel`, `confirmationPredictions`, `rbf`, `largeTxAlerts` | `mempool.blocksWaiting`, `largeAmongLast` |
+| `intelligence/mining` | `difficulty.adjusted`, `difficulty.nextAdjustment` | `difficulty.expectedChangePercent`, `hashrate.hashesPerSecond` |
+| `intelligence/lightning` | `capacityTrend` | `nodeCount`, `asOf` |
+| `intelligence/l2` | `bridgeVolume`, `totalBridgeVolume` | `missing`: chains without an answer |
+| `intelligence/consolidate` | `feeWindows`, `recommendation`, `savings` | `feeRates`, `joinNow`, `spendAllLaterUnjoined`, `spendOneLaterJoined`, `difference`, `note` |
+| `intelligence/cluster`, `graph` | `confidence`, `entity`, `risk_score`; links by change, name or time | `rule` and the transactions. Only addresses that paid together are linked |
+| `intelligence/portfolio` | cost basis and profit | `waitingUtxoCount` |
+| `portfolio/{userId}/analytics` | `aggregateRisk`, `entityBreakdown` | `noAnswer`, `answeredAddresses` |
+| `lightning/node`, `channels` | `uptimeEstimate`, amounts in dollars | |
+| `tx/{txid}/status` | `confirmationLevel` | |
+| `batch` | `risk` and `entity` are refused with 400 | `activity`; `kind` in each result |
+| `health` | `uptime`, `endpoints` | |
+
+- **No answer is no longer a zero.** If a source is away you get an error (often 503), and a single missing value is `null`.
+- `block/latest` gives at most 15 blocks. Unknown currencies of `price` answer 404.
+- Webhooks for a price need a `threshold`.
+
+**MCP server:** 25 tools, each doing what it says. Tools for closed parts are gone. Renamed or replaced: `btcfi_fee_prediction` is `btcfi_fee_queue`, `btcfi_address_risk` is `btcfi_address_activity`, `btcfi_threat_analysis` is `btcfi_address_patterns`. Two tools are free, the others need your key.
+
+**Bot**
+- `/risk` shows counts and `/threat` shows patterns, both without a verdict.
+- `/signal`, `/mvrv`, `/sopr`, `/nupl`, `/entity` and `/staking` say that this is not offered.
+- `/network`, `/mining`, `/lightning`, `/l2`, `/eth_addr` and `/sol_addr` show the right fields. Messages about watched addresses work.
+- `/digest` shows the present state; a daily message is not running, and neither are alerts for price, fees and large transactions.
+
+**Channel and pages:** posts say what was seen and no longer compare amounts with cars or houses. `/safe` tells what the chain shows and gives no verdict.
+
+### Security
+
+- Every route that needs a key has a second lock and no longer relies on the middleware alone.
+- New API keys are stored only as a hash.
+- Limits count in one step, and saved data is separated by key.
+- Webhook addresses are checked again at the moment of sending; redirects are not followed.
+- The MCP server uses only the key of the caller.
+- The bot does not start without its Telegram secret.
+- **If you run your own copy, please update.** See [SECURITY.md](SECURITY.md).
+
+### Packages
+
+- Next.js 15.5.12 to 15.5.31, and newer versions of other packages with known weaknesses.
+- `tsx` 4.21.0 is now a fixed dependency, for the bot process.
+- All versions were at least 7 days old when they were taken.
+
+### Docs
+
+- New: [API.md](API.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), [ROADMAP.md](ROADMAP.md). The earlier texts are in [old](old).
+
+---
+
 ## v4.4.0 (2026-09-25)
 
 ### MarkdownV2 Escaping Overhaul (Telegram Bot)
@@ -33,9 +117,7 @@
 ## v4.3.0 (2026-06-17)
 
 ### Telegram Bot — Local Webhook Server
-- Bot now runs locally via PM2 as a persistent process (`scripts/telegram-bot-webhook.ts`)
-- Cloudflare Tunnel exposes webhook at `btcfi-bot.aiindigo.com` — no more Vercel self-referencing
-- Webhook server listens on port 3400
+- Bot now runs as a self-hosted bot process (`scripts/telegram-bot-webhook.ts`)
 
 ### Bot Now Free for Everyone
 - Removed pro/free tier gating — all features available to all users

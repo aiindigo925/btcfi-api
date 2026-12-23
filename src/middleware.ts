@@ -204,7 +204,7 @@ export async function middleware(request: NextRequest) {
   const network = detectNetwork(request);
 
   // ============ PAYMENT ============
-  // 2026-12-24: any text in X-Payment used to lift the limit, on every path. Now only a payment that was collected does.
+  // Only a payment that was collected lifts the limit.
   const mayPay = x402Enabled() && request.method !== 'HEAD' && !isFreePath(pathname) && !callerKey(request.headers);
   const paymentHeader = mayPay ? request.headers.get('x-payment') : null, retryNote = mayPay ? request.headers.get('x-payment-retry') : null;
   let paidFor: PaidFor | undefined;

@@ -1,7 +1,7 @@
 /**
  * Hosted MCP server, Streamable HTTP, without sessions: POST /api/mcp (JSON-RPC 2.0).
  *
- * Who may do what (2026-12-24, before that strangers used all paid tools through our internal key):
+ * Who may do what:
  *   without a key   the free tools only, limited for each visitor and for all visitors together;
  *   with a key      the caller sends his own BTCFi API key, X-API-Key or Authorization: Bearer. The key is checked here, and again by
  *                   the REST API, where the call counts on his daily limit.

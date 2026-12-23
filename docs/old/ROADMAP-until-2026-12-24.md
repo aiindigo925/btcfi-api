@@ -66,7 +66,7 @@
 
 ### MP6 — Telegram Bot Overhaul & Local Webhook (Jun–Sep 2026)
 - Migrated bot from Vercel to local webhook server (eliminated self-referencing API calls)
-- PM2 process with Cloudflare Tunnel for webhook delivery
+- Self-hosted bot process for webhook delivery
 - Bot now completely free for all users — removed pro/free tier distinction
 - Expanded from 15 to 38 commands (Runes, Ordinals, Lightning, Taproot, Portfolio, Cluster, Graph, Staking, Entity, Signal, L2, Block, MVRV, SOPR, NUPL, Fear, Hash, Halving, ETF, Funding, Dominance, Mining, Threat, Batch, Webhooks, Digest, Alerts, Watch/Unwatch/Watchlist)
 - Fixed MarkdownV2 esc() regex bug (character class closing prematurely)

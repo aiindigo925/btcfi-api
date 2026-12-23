@@ -26,7 +26,7 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  // 2026-12-24: anybody could write here without a key, and 1,000 entries push out everybody else's
+  // Writing needs a key, and each key has a daily limit
   const auth = await requireKey(request);
   if (auth.no) return auth.no;
   try {

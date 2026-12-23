@@ -21,7 +21,7 @@ test('no promise of zero-knowledge proofs, and no request for a private key of a
   }
 });
 
-test('Solana: one free public address, no key, no setting, no Whistle (Ai, 2026-12-24)', async () => {
+test('Solana: one free public address, no key, no setting', async () => {
   const { readFileSync } = await import('node:fs');
   const rpc = readFileSync(new URL('../../src/lib/rpc.ts', import.meta.url), 'utf8');
   assert.match(rpc, /const SOLANA_RPC = 'https:\/\/api\.mainnet-beta\.solana\.com';/);

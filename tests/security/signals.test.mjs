@@ -1,4 +1,4 @@
-/** Round 3 (Ai, 2026-12-24): no guessed market signals, no guessed profit, no "buy" and "sell" for a transaction. */
+/** No guessed market signals, no guessed profit, no "buy" and "sell" for a transaction. */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import http from 'node:http';
@@ -11,7 +11,7 @@ const cron = { headers: { authorization: `Bearer ${CRON}` } }, X = (k) => ({ hea
 let a, tg, bot, sent = [];
 before(async () => {
   a = await startApp({ TEST_WHALES: '1' });
-  // the bot of the Mac in this process, against the new website and a Telegram of the test
+  // the bot in this process, against the website and a Telegram of the test
   tg = http.createServer(async (req, res) => { let b = ''; for await (const c of req) b += c; const m = req.url.split('/').pop(); sent.push({ m, ...JSON.parse(b || '{}') }); res.setHeader('content-type', 'application/json'); res.end(JSON.stringify({ ok: true, result: m === 'getMe' ? { id: 1, is_bot: true, first_name: 'b', username: 'b' } : { message_id: 1, chat: { id: 5, type: 'private' }, date: 1 } })); });
   await new Promise((r) => tg.listen(0, '127.0.0.1', r));
   Object.assign(process.env, { TEST_TELEGRAM: `http://127.0.0.1:${tg.address().port}`, TELEGRAM_BOT_TOKEN: '1:test', WHALE_CHANNEL_ID: '-100', BTCFI_API_URL: a.base, INTERNAL_API_KEY: INTERNAL, UPSTASH_REDIS_REST_URL: a.redis.url, UPSTASH_REDIS_REST_TOKEN: 'x', X_API_KEY: 'x', X_API_SECRET: 'x', X_ACCESS_TOKEN: 'x', X_ACCESS_SECRET: 'x' });

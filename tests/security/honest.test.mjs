@@ -1,4 +1,4 @@
-/** Round 4 (Ai, 2026-12-24): only true facts. Rules say what they saw, "no answer" is never a zero, nothing promises what nobody sends. */
+/** Only true facts. Rules say what they saw, "no answer" is never a zero, nothing promises what nobody sends. */
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import http from 'node:http';

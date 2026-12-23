@@ -3,7 +3,7 @@
 **Bitcoin Intelligence API for AI Agents**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-4.4.0-blue.svg)](https://github.com/aiindigo925/btcfi-api)
+[![Version](https://img.shields.io/badge/version-5.0.0-blue.svg)](https://github.com/aiindigo925/btcfi-api)
 
 Live at [btcfi.aiindigo.com](https://btcfi.aiindigo.com) · Built by [AI Indigo](https://aiindigo.com) · [GitHub](https://github.com/aiindigo925/btcfi-api)
 
@@ -13,7 +13,7 @@ Bitcoin data and analysis for people, developers and AI agents: fees, mempool, a
 
 ## Access
 
-**Free, no key**, for each visitor and hour: fees, mempool, network and whales 180 each, fee queue 60, one address 30, counts of an address 20, patterns of an address 20.
+**Free, no key**, for each visitor and hour: fees, mempool, network and whales 180 each, fee queue 60, one address 30, counts of an address 20, `/api/v1/safe` 20.
 
 **Everything else needs an API key.** Ask for one at https://aiindigo.com/contact and send it in the header `X-API-Key`. Each call counts on the daily limit of your key (a batch counts one for each item): free 100, Pro 1,000, Enterprise without a daily limit. Every key has 100 calls a minute.
 
@@ -61,6 +61,8 @@ https://btcfi.aiindigo.com/openapi.json
 
 ## API Reference
 
+The full list with every method and limit is in [docs/API.md](docs/API.md).
+
 ### Core Bitcoin Endpoints
 
 | Endpoint | Description | Access |
@@ -75,6 +77,7 @@ https://btcfi.aiindigo.com/openapi.json
 | `POST /api/v1/tx/broadcast` | Broadcast signed transaction | API key |
 | `GET /api/v1/block/latest` | Latest blocks with details | API key |
 | `GET /api/v1/block/{id}` | Block by height or hash | API key |
+| `POST /api/v1/batch` | Balances and counts for up to 50 addresses each | API key |
 
 ### Intelligence Endpoints
 
@@ -83,7 +86,8 @@ https://btcfi.aiindigo.com/openapi.json
 | `GET /api/v1/intelligence/fees` | Fee rates in the queue of this moment, no forecast | free, 60 an hour |
 | `GET /api/v1/intelligence/whales` | Large transactions in our sample | free, 180 an hour |
 | `GET /api/v1/intelligence/activity/{addr}` | Counts of an address, no score | free, 20 an hour |
-| `GET /api/v1/intelligence/patterns/{addr}` | What 8 plain rules see in the last transactions | API key |
+| `GET /api/v1/safe?addr=` | What 8 plain rules see in the last transactions | free, 20 an hour |
+| `GET /api/v1/intelligence/patterns/{addr}` | The same: what 8 plain rules see in the last transactions | API key |
 | `GET /api/v1/intelligence/network` | Waiting transactions, block times, fees, next difficulty change | free, 180 an hour |
 | `GET /api/v1/intelligence/mempool-intel` | Waiting transactions by fee step | API key |
 | `GET /api/v1/intelligence/mining` | Hashrate, difficulty, pools of 24 hours | API key |
@@ -130,8 +134,8 @@ Rules can be saved, but nothing checks them by itself yet: no alert is sent.
 
 | Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/alerts` | List alert rules | API key |
-| `GET /api/v1/alerts/rules` | Manage alert rules | API key |
+| `GET /api/v1/alerts/rules` | List alert rules | API key |
+| `POST /api/v1/alerts/rules` | Save an alert rule | API key |
 | `DELETE /api/v1/alerts/rules/{id}` | Delete alert rule | API key |
 | `GET /api/v1/alerts/history` | Alert trigger history | API key |
 
@@ -139,7 +143,7 @@ Rules can be saved, but nothing checks them by itself yet: no alert is sent.
 
 | Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/price` | BTC price (CoinGecko: 38 fiat currencies) | API key |
+| `GET /api/v1/price` | BTC price (USD and EUR; more currencies with `source=coingecko`) | API key |
 
 ### Live streams (a look every 15 to 20 seconds)
 
@@ -152,7 +156,8 @@ Rules can be saved, but nothing checks them by itself yet: no alert is sent.
 
 | Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/mcp` | MCP server info and tools | free |
+| `GET /api/mcp` | MCP server info | free |
+| `POST /api/mcp` | The MCP server, 25 tools | two tools free, others API key |
 | `GET /llms.txt` | AI agent discovery file | free |
 | `GET /api/v1/agent-skills` | Agent skill registry | free |
 
@@ -167,18 +172,19 @@ Rules can be saved, but nothing checks them by itself yet: no alert is sent.
 **Free, no signup:**
 - **[@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot)** — commands and inline mode:
   `/address` `/alerts` `/block` `/digest` `/eth_addr` `/eth_gas` `/fees` `/help` `/l2` `/lightning` `/mempool` `/mining` `/network` `/portfolio` `/premium` `/price` `/risk` `/sol_addr` `/sol_fees` `/start` `/threat` `/tx` `/unwatch` `/watch` `/watchlist` `/whale`
-- **[@BTCFi_Whales](https://t.me/BTCFi_Whales)** — Large transactions, posted every 15 min
+- **[@BTCFi_Whales](https://t.me/BTCFi_Whales)** — Large transactions, a look every 15 minutes
 - **[Web Dashboard](https://btcfi.aiindigo.com/dashboard)** — BTC price, fees, mempool, address lookup, large transactions
 
 ## Security
 
-- API keys with a daily limit; only the hash of a key is stored
+- API keys with a daily limit; a new key is stored only as a hash
+- Two locks: middleware and route
 - Limits for each visitor
 - Portfolios, alerts and webhooks belong to one key
 - Webhooks go only to outside addresses, over https
 - Npm packages at least 7 days old, lock file checked
 
-Report vulnerabilities: **security@aiindigo.com**
+Report vulnerabilities: **security@aiindigo.com**. More: [docs/SECURITY.md](docs/SECURITY.md)
 
 ## Self-Hosted
 
@@ -193,15 +199,19 @@ npm run dev              # Start on port 3001
 ```
 
 Required environment variables:
-- `UPSTASH_REDIS_REST_URL` — Redis connection for caching
+- `UPSTASH_REDIS_REST_URL` — Redis connection for keys, limits and caching
 - `UPSTASH_REDIS_REST_TOKEN` — Redis auth token
-- `INTERNAL_API_KEY` — for our own bot; also signs the pass between middleware and routes
+- `INTERNAL_API_KEY` — for the bot; also signs the pass between middleware and routes
+- `ADMIN_API_KEY` — to give out API keys
 
 ## Documentation
 
 | Doc | Description |
 |-----|-------------|
-| [SECURITY.md](SECURITY.md) | Security model |
+| [docs/API.md](docs/API.md) | Every open address with method, access and limit |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How it is built |
+| [docs/SECURITY.md](docs/SECURITY.md) | How it is protected, how to report a hole |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | Rules, known gaps, ideas |
 | [docs/old](docs/old) | Older texts, no longer true in every point |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history |
 | [NPM-SUPPLY-CHAIN-POLICY.md](NPM-SUPPLY-CHAIN-POLICY.md) | Supply chain security policy |

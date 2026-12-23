@@ -23,7 +23,7 @@ Agent / Browser / Telegram Bot
 
 ┌──────────────────────────────────────────────────────────────┐
 │  Telegram Bot (local webhook server)                         │
-│  PM2 process manager · Cloudflare Tunnel · Port 3400        │
+│  Self-hosted bot process                                     │
 │  38 commands + inline mode → calls Vercel API (external)     │
 │  MarkdownV2 escaping with replySafe plain-text fallback      │
 └──────────────────────────────────────────────────────────────┘
@@ -102,7 +102,7 @@ PEAC Protocol provides cryptographic payment receipts — signed proofs binding 
 ## Human Interfaces
 
 - **Web Dashboard** — `/dashboard` with overview, address lookup, whale watch, fee calculator, admin, analytics, revenue, API keys, watchlist
-- **Telegram Bot** — 38 commands + inline mode. Local webhook server (PM2 + Cloudflare Tunnel). MarkdownV2 formatting with automatic plain-text fallback via `replySafe()`.
+- **Telegram Bot** — 38 commands + inline mode. Self-hosted bot process. MarkdownV2 formatting with automatic plain-text fallback via `replySafe()`.
 - **Chrome Extension** — Price badge, fee calculator, whale alerts, address inspector
 - **Swagger UI** — Interactive API docs at `/api/docs`
 
@@ -124,7 +124,7 @@ PEAC Protocol provides cryptographic payment receipts — signed proofs binding 
 | Framework | Next.js 15.5.12 (App Router, Edge Middleware) |
 | Hosting | Vercel (serverless) |
 | Database | Upstash Redis (cloudflare build, Edge-compatible) |
-| Bot | PM2 process + Cloudflare Tunnel (port 3400) |
+| Bot | Self-hosted bot process |
 | Crypto | Web Crypto API (no Node.js crypto module) |
 | Node.js | v25.8.1 |
 

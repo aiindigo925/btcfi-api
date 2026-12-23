@@ -1,5 +1,5 @@
 /**
- * The free part of the API without a key (Ai, 2026-12-24): only what our own pages show (dashboard, whale feed on the home page, /safe)
+ * The free part of the API without a key (2026-12-24): only what our own pages show (dashboard, whale feed on the home page, /safe)
  * and what the browser extension asks. Everything else needs an API key, or a payment when payments are on.
  *
  * Where the numbers come from: a page or the extension asks for its live numbers once a minute. 180 an hour for one address of the API

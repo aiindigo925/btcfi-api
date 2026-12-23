@@ -1,5 +1,5 @@
 /**
- * The attack test (2026-12-24). Each test is a hole that was proven on a8e957c; there the same line fails.
+ * The attack test. Each test tries one way in and expects it to be closed.
  *   node --test tests/security/            the code here (builds it once, needs redis-server; nothing leaves this machine)
  *   APP_DIR=<old copy> node --test ...     another copy
  */

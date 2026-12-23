@@ -207,8 +207,7 @@ export function create402Response(pathname: string, _network: string, price = ge
 // ============ PAYMENT VERIFICATION ============
 
 /**
- * 2026-12-24. Before, a payment was only looked at (/verify) and never collected (/settle), and nothing stopped the same payment from
- * being sent again: one signature opened every request until it ran out, and no money moved. Now, in this order:
+ * A payment is checked, collected and used for one request only, in this order:
  *   1. our own look: network, receiver, amount, time (Base; a Solana payment cannot be read here);
  *   2. the payment is claimed in Redis: a second request with it is refused. No Redis, no paid access;
  *   3. the facilitator checks it;
