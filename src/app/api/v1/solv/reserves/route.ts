@@ -1,7 +1,8 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSolvReserves } from '@/lib/solv';
 import { getBtcPrice } from '@/lib/bitcoin';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const price = await getBtcPrice().catch(() => ({ USD: 0, EUR: 0 }));
     const reserves = await getSolvReserves(price.USD || undefined);
@@ -25,3 +26,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/solv/reserves', get);

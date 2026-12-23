@@ -1,49 +1,32 @@
 # BTCFi API — Agent Discovery File
 # https://btcfi.aiindigo.com
-# Bitcoin data, BTCFi intelligence, ZK proofs & real-time streams for AI agents
+# Bitcoin data, analysis & live streams for AI agents
 
 ## Overview
-BTCFi API is an agent-native Bitcoin intelligence platform providing 33 endpoints
-across Bitcoin, Ethereum, and Solana blockchains. All paid endpoints use x402
-micropayments in USDC (no API keys, no subscriptions). Several endpoints are free.
+Bitcoin data and analysis for people, developers and AI agents, with simple reads for
+Ethereum and Solana. A few reads are free. Everything else needs a BTCFi API key.
 
 Base URL: https://btcfi.aiindigo.com
 OpenAPI: https://btcfi.aiindigo.com/openapi.json
-MCP Server: npx @aiindigo/btcfi-mcp (27 tools, stdio transport)
-SDK: npm install @aiindigo/btcfi (28 methods)
+MCP Server: https://btcfi.aiindigo.com/api/mcp (hosted, Streamable HTTP, 25 tools: btcfi_health and btcfi_api_index are free, the others need a BTCFi API key in X-API-Key)
 
-## Authentication
-- x402 micropayment: X-Payment header with USDC payment proof
-- Wallet signing: X-Signature + X-Nonce + X-Signer + X-Timestamp headers
-- Free endpoints: No authentication required
-- Internal services: X-Internal-Key header (pre-shared)
+## Access
+- API key: header X-API-Key. Ask for one at https://aiindigo.com/contact
+- An address that needs a key answers 401 and says how to get one
+- Closed addresses answer 410
 
-## Payment Networks
-- Base (EVM L2): Coinbase facilitator, zero fees, ERC-3009
-- Solana: NLx402 (PCEF nonprofit), zero fees
+## Free without a key (for each visitor and hour)
+- GET /api/v1/fees (180)
+- GET /api/v1/mempool (180)
+- GET /api/v1/intelligence/network (180)
+- GET /api/v1/intelligence/whales (180)
+- GET /api/v1/intelligence/fees (60)
+- GET /api/v1/address/{addr} (30)
+- GET /api/v1/intelligence/activity/{addr} (20)
+- GET /api/v1/safe?addr={addr} (20)
+- GET /api/health, GET /api/v1 (index), GET /api/v1/agent-skills
 
-## Pricing (USDC per query)
-- $0.01: Core queries (fees, mempool, address, UTXOs, tx, blocks, streams)
-- $0.02: Intelligence (whale alerts, risk scoring, fee prediction, network health)
-- $0.02: Security (YARA-pattern threat analysis)
-- $0.02: Solv Protocol (reserves, yield, liquidity, risk)
-- $0.03: ZK proof generation (balance, age, membership)
-- $0.05: Transaction broadcast (write operation)
-- Free: Health check, staking status, API index, dashboard
-
-## Free Endpoints (No Payment Required)
-- GET /api/health — System health check
-- GET /api/v1 — API index with all endpoint listings
-- GET /api/v1/staking/status — Staking tier and rate limit status
-- GET /api/v1/webhooks — List webhooks (X-API-Key required)
-- POST /api/v1/webhooks — Register webhook (X-API-Key required)
-- DELETE /api/v1/webhooks?id={id} — Remove webhook (X-API-Key required)
-- POST /api/v1/webhooks/test — Test fire webhook (X-API-Key required)
-- POST /api/v1/webhooks/evaluate — Evaluate triggers (X-API-Key required)
-- GET /.well-known/x402-manifest.json — Payment manifest
-- GET /.well-known/peac.txt — Usage terms and receipts
-
-## Core Bitcoin Endpoints ($0.01)
+## Core Bitcoin Endpoints
 - GET /api/v1/fees — Fee estimates (fastest, 30min, 1hr, economy) with USD values
 - GET /api/v1/mempool — Mempool summary, tx count, size, fee histogram
 - GET /api/v1/address/{addr} — Address balance, tx count, funded/spent stats
@@ -51,63 +34,51 @@ SDK: npm install @aiindigo/btcfi (28 methods)
 - GET /api/v1/address/{addr}/txs — Transaction history
 - GET /api/v1/tx/{txid} — Full transaction details
 - GET /api/v1/tx/{txid}/status — Confirmation status
-- POST /api/v1/tx/broadcast — Broadcast signed transaction ($0.05)
+- POST /api/v1/tx/broadcast — Broadcast signed transaction
 - GET /api/v1/block/latest — Latest blocks with details
 - GET /api/v1/block/{id} — Block by height or hash
 
-## Intelligence Endpoints ($0.02)
-- GET /api/v1/intelligence/fees — AI fee prediction (1h, 6h, 24h windows)
-- GET /api/v1/intelligence/whales — Large transaction detection
-- GET /api/v1/intelligence/risk/{addr} — Address risk scoring
-- GET /api/v1/intelligence/network — Hashrate, difficulty, congestion
-- GET /api/v1/intelligence/consolidate/{addr} — UTXO consolidation advice
-- GET /api/v1/intelligence/mvrv — MVRV ratio
-- GET /api/v1/intelligence/sopr — SOPR (Spent Output Profit Ratio)
-- GET /api/v1/intelligence/nupl — NUPL (Net Unrealized Profit/Loss)
-- GET /api/v1/intelligence/hodl-waves — HODL wave distribution
+## Intelligence Endpoints
+- GET /api/v1/intelligence/fees — Fee rates in the queue of this moment, no forecast
+- GET /api/v1/intelligence/whales — Large transactions in our sample
+- GET /api/v1/intelligence/activity/{addr} — Counts of an address, no score
+- GET /api/v1/intelligence/patterns/{addr} — What 8 plain rules see in the last transactions
+- GET /api/v1/intelligence/network — Waiting transactions, block times, fees, next difficulty change
+- GET /api/v1/intelligence/mempool-intel — Waiting transactions by fee step
+- GET /api/v1/intelligence/mining — Hashrate, difficulty, pools of 24 hours
+- GET /api/v1/intelligence/l2 — Value on Bitcoin and chains around it (DefiLlama)
+- GET /api/v1/intelligence/cluster/{addr} — Addresses that paid together with this one
+- GET /api/v1/intelligence/graph/{addr} — The same as nodes and edges; /svg for a picture
+- GET /api/v1/intelligence/consolidate/{addr} — What joining the outputs of an address costs
 
-## Security Endpoints ($0.02)
-- GET /api/v1/security/threat/{addr} — YARA-pattern threat analysis (8 patterns)
-
-## Solv Protocol / BTCFi Endpoints ($0.02)
-- GET /api/v1/solv/reserves — SolvBTC supply, backing ratio, TVL
-- GET /api/v1/solv/yield — xSolvBTC APY, yield strategies
-- GET /api/v1/solv/liquidity — Cross-chain SolvBTC distribution
-- GET /api/v1/solv/risk — Multi-factor risk assessment
-
-## ZK Proof Endpoints
-- POST /api/v1/zk/balance-proof — Prove balance >= threshold ($0.03)
-- POST /api/v1/zk/age-proof — Prove UTXO age >= N blocks ($0.03)
-- POST /api/v1/zk/membership — Prove set membership ($0.03)
-- POST /api/v1/zk/verify — Verify any ZK proof ($0.01)
-
-## Real-Time Streams ($0.01)
+## Live streams (a look every 15 to 20 seconds)
 - GET /api/v1/stream — SSE: new blocks, fee changes, mempool surges
 - GET /api/v1/stream/whales — SSE: whale transaction alerts (?min=100 BTC)
 
 ## Cross-Chain Endpoints
-### Ethereum ($0.01)
+### Ethereum
 - GET /api/v1/eth/gas — ETH gas prices
 - GET /api/v1/eth/address/{addr} — ETH address balance
 - GET /api/v1/eth/tx/{hash} — ETH transaction details
 
-### Solana ($0.01)
+### Solana
 - GET /api/v1/sol/fees — SOL priority fees
 - GET /api/v1/sol/address/{addr} — SOL address balance
 
-## Webhooks / Push Notifications (Free, requires X-API-Key)
+## Webhooks (need an API key)
+Not running yet: you can register and test a webhook, but nothing sends it by itself.
 - GET /api/v1/webhooks — List your registered webhooks
 - POST /api/v1/webhooks — Register webhook (body: url, triggers[], secret)
 - DELETE /api/v1/webhooks?id={id} — Remove a webhook
 - POST /api/v1/webhooks/test — Fire test payload (body: event?, webhook_id?)
-- POST /api/v1/webhooks/evaluate — Evaluate triggers against current conditions
 
-### Trigger Types
-- whale: fires when tx >= threshold (default 10 BTC)
-- price_above: fires when BTC price crosses above threshold
-- price_below: fires when BTC price crosses below threshold
-- fee_spike: fires when fee rate > 2x 24h average
-- block_mined: fires on every new block
+### Trigger Types (planned)
+- whale: would fire when tx >= threshold (default 10 BTC)
+- price_above: would fire when BTC price crosses above threshold
+- price_below: would fire when BTC price crosses below threshold
+  (price_above and price_below need a threshold in dollars)
+- fee_spike: would fire when fee rate > 2x 24h average
+- block_mined: would fire on every new block
 
 ### Webhook Payload
 JSON POST with HMAC-SHA256 signature:
@@ -115,7 +86,7 @@ JSON POST with HMAC-SHA256 signature:
 {
   "event": "whale",
   "timestamp": "2026-06-17T...",
-  "data": { "txid": "...", "amount_btc": "...", "amount_usd": "...", "signal": "..." },
+  "data": { "txid": "...", "amount_btc": "...", "amount_usd": "..." },
   "webhook_id": "wh_...",
   "signature": "hmac-sha256-hex"
 }
@@ -129,19 +100,9 @@ Verify signature using your webhook secret with HMAC-SHA256.
 - X-Webhook-Delivery: unique delivery ID
 
 ## Agent Integration
-- MCP: Use npx @aiindigo/btcfi-mcp for Claude, ChatGPT, Gemini integration
-- SDK: Use BTCFi class from @aiindigo/btcfi for programmatic access
-- Telegram: @BTC_Fi_Bot for free human access (15 commands + inline mode)
-- Chrome Extension: Price badge, whale alerts, address inspector
-
-## Security Features
-- Wallet-based request signing (Ed25519 + secp256k1)
-- Encrypted responses (Curve25519 + XSalsa20-Poly1305)
-- Zero-knowledge proofs (Groth16)
-- 8 YARA-style threat detection patterns
-- Nonce replay protection
-- PEAC Protocol cryptographic receipts
-- Tiered rate limiting (free: 100/min, signed: 500/min, paid: unlimited)
+- MCP: https://btcfi.aiindigo.com/api/mcp
+- Telegram: @BTC_Fi_Bot for free human access (commands and inline mode)
+- Chrome Extension: Price badge, large transactions, address look
 
 ## Contact
 - Website: https://btcfi.aiindigo.com

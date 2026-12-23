@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTxStatus, getBlockHeight } from '@/lib/bitcoin';
 import { isValidTxid, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ txid: string }> }
 ) {
@@ -22,12 +23,6 @@ export async function GET(
       ? currentHeight - status.block_height + 1
       : 0;
 
-    let confirmationLevel: string;
-    if (!status.confirmed) confirmationLevel = 'unconfirmed';
-    else if (confirmations < 3) confirmationLevel = 'low';
-    else if (confirmations < 6) confirmationLevel = 'medium';
-    else confirmationLevel = 'final';
-
     return NextResponse.json({
       success: true,
       txid,
@@ -39,7 +34,6 @@ export async function GET(
           ? new Date(status.block_time * 1000).toISOString()
           : null,
         confirmations,
-        confirmationLevel,
         currentBlockHeight: currentHeight,
       },
       _meta: {
@@ -49,8 +43,10 @@ export async function GET(
     });
   } catch {
     return NextResponse.json(
-      { success: false, error: 'Transaction not found', code: 'NOT_FOUND' },
+      { success: false, error: 'The source does not know this transaction, or it did not answer.', code: 'NO_ANSWER' },
       { status: 404 }
     );
   }
 }
+
+export const GET = locked('/api/v1/tx/[txid]/status', get);

@@ -4,6 +4,7 @@
  * Fetches whale txs, deduplicates via Redis, posts to @BTCFi_Whales + X.
  */
 
+import { isCron } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { getWhaleTransactions } from '@/lib/intelligence';
 import { getRedis } from '@/lib/redis';
@@ -20,7 +21,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Service unavailable: CRON_SECRET not configured' }, { status: 503 });
   }
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${CRON_SECRET}`) {
+  if (!isCron(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
@@ -68,8 +69,8 @@ export async function GET(request: NextRequest) {
       try {
         const existingDay = await redis.get(dayKey) || [];
         const dayData = Array.isArray(existingDay) ? existingDay : [];
-        dayData.push({ txid: whale.txid, btc: parseFloat(whale.totalValueBtc), usd: parseFloat(whale.totalValueUsd), signal: whale.signal || 'transfer', ts: Date.now() });
-        await redis.set(dayKey, JSON.stringify(dayData), { ex: 172800 }); // 48h TTL
+        dayData.push({ txid: whale.txid, btc: parseFloat(whale.totalValueBtc), usd: parseFloat(whale.totalValueUsd), pattern: whale.pattern, ts: Date.now() });
+        await redis.set(dayKey, JSON.stringify(dayData), { ex: 777600 }); // 9 days: the weekly report reads 7 of them, with 2 it saw only the last two
       } catch (err) {
         console.error(`Failed to store whale day data ${whale.txid}:`, err);
       }

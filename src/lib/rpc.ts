@@ -1,48 +1,22 @@
 /**
- * Centralized RPC Configuration — Task 11.1
+ * Centralized RPC Configuration
  *
- * Solana: Whistle Network (decentralized, community-operated, x402-native)
- * EVM chains: Configurable via environment variables
- *
- * Source: https://github.com/DylanPort/WHISTLE
- * No API keys needed. Self-sovereign infrastructure.
+ * Solana: only the free public address of Solana, no key and no setting (Ai, 2026-12-24). Whistle is out: it did not answer, and its
+ * key stood in SOLANA_RPC_URL, which the public index printed. That setting has no effect any more.
+ * EVM chains: configurable via environment variables.
  */
 
 // ============ SOLANA RPC ============
 
-const SOLANA_RPC_PRIMARY = process.env.SOLANA_RPC_URL || 'https://rpc.whistle.ninja/rpc';
-const SOLANA_RPC_FALLBACK = 'https://api.mainnet-beta.solana.com';
-
-let activeSolanaRpc = SOLANA_RPC_PRIMARY;
-let solanaFallbackUntil = 0;
-
-/**
- * Get the active Solana RPC URL
- * Auto-failover: if Whistle is down, switch to fallback for 5 min
- */
-export function getSolanaRpc(): string {
-  if (Date.now() < solanaFallbackUntil) {
-    return SOLANA_RPC_FALLBACK;
-  }
-  return activeSolanaRpc;
-}
-
-/**
- * Mark Solana primary RPC as failed — switch to fallback for 5 min
- */
-export function markSolanaRpcFailed(): void {
-  console.warn('[RPC] Whistle RPC failed, switching to fallback for 5 min');
-  solanaFallbackUntil = Date.now() + 5 * 60 * 1000;
-}
+const SOLANA_RPC = 'https://api.mainnet-beta.solana.com';
 
 /**
  * Make a JSON-RPC call to Solana
  */
 export async function solanaRpcCall(method: string, params: unknown[] = [], _retries = 0): Promise<unknown> {
   const MAX_RETRIES = 1;
-  const rpcUrl = getSolanaRpc();
   try {
-    const res = await fetch(rpcUrl, {
+    const res = await fetch(SOLANA_RPC, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -64,9 +38,9 @@ export async function solanaRpcCall(method: string, params: unknown[] = [], _ret
     }
     return data.result;
   } catch (error) {
-    // If primary failed, mark and retry with fallback
-    if (rpcUrl === SOLANA_RPC_PRIMARY && _retries < MAX_RETRIES) {
-      markSolanaRpcFailed();
+    // one more try after a short pause: the public address refuses single calls when it is busy
+    if (_retries < MAX_RETRIES) {
+      await new Promise((r) => setTimeout(r, 400));
       return solanaRpcCall(method, params, _retries + 1);
     }
     throw error;
@@ -167,7 +141,7 @@ export async function erc20BalanceOf(chain: string, contract: string, address: s
 // ============ HEALTH CHECK ============
 
 export interface RpcHealth {
-  solana: { url: string; status: 'ok' | 'fallback' | 'down'; latencyMs?: number };
+  solana: { url: string; status: 'ok' | 'down'; latencyMs?: number };
   evm: Record<string, { url: string; status: 'ok' | 'down'; latencyMs?: number }>;
 }
 
@@ -176,7 +150,7 @@ export interface RpcHealth {
  */
 export async function checkRpcHealth(): Promise<RpcHealth> {
   const health: RpcHealth = {
-    solana: { url: getSolanaRpc(), status: 'ok' },
+    solana: { url: SOLANA_RPC, status: 'ok' },
     evm: {},
   };
 
@@ -185,7 +159,6 @@ export async function checkRpcHealth(): Promise<RpcHealth> {
     const start = Date.now();
     await solanaRpcCall('getSlot');
     health.solana.latencyMs = Date.now() - start;
-    health.solana.status = getSolanaRpc() === SOLANA_RPC_PRIMARY ? 'ok' : 'fallback';
   } catch {
     health.solana.status = 'down';
   }
@@ -217,4 +190,12 @@ export async function checkRpcHealth(): Promise<RpcHealth> {
  */
 export function getAvailableChains(): string[] {
   return Object.keys(EVM_RPCS);
+}
+
+/** Any read call to an EVM chain. */
+export async function evmRpc(chain: string, method: string, params: unknown[]): Promise<unknown> {
+  const res = await fetch(getEvmRpc(chain).url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(10_000) });
+  const j = await res.json() as { result?: unknown; error?: { message?: string } };
+  if (!res.ok || j.error || j.result === undefined) throw new Error(j.error?.message || `RPC ${res.status}`);
+  return j.result;
 }

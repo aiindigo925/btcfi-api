@@ -2,18 +2,20 @@
  * Lightning Node Info
  * GET /api/v1/lightning/node/:pubkey
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getNodeInfo } from '@/lib/lightning-insights';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   _request: NextRequest,
   { params }: { params: Promise<{ pubkey: string }> },
 ) {
   const { pubkey } = await params;
 
-  if (!pubkey || pubkey.length < 66 || pubkey.length > 67) {
+  if (!/^0[23][0-9a-fA-F]{64}$/.test(pubkey)) {
     return NextResponse.json(
       { success: false, error: 'Invalid Lightning node public key', code: 'INVALID_PUBKEY' },
       { status: 400 },
@@ -33,7 +35,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'lightning-node',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: '1ML',
       },
     });
@@ -48,3 +50,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/lightning/node/[pubkey]', get);

@@ -30,18 +30,18 @@ export async function getEthGas() {
   return withFallback(async (provider) => {
     const feeData = await provider.getFeeData();
     const block = await provider.getBlock('latest');
-    const gasPrice = feeData.gasPrice ? Number(feeData.gasPrice) / 1e9 : 0;
-    const maxFee = feeData.maxFeePerGas ? Number(feeData.maxFeePerGas) / 1e9 : 0;
-    const maxPriority = feeData.maxPriorityFeePerGas ? Number(feeData.maxPriorityFeePerGas) / 1e9 : 0;
-    const baseFee = block?.baseFeePerGas ? Number(block.baseFeePerGas) / 1e9 : 0;
+    const gasPrice = feeData.gasPrice ? (Number(feeData.gasPrice) / 1e9).toFixed(2) : null;
+    const maxFee = feeData.maxFeePerGas ? (Number(feeData.maxFeePerGas) / 1e9).toFixed(2) : null;
+    const maxPriority = feeData.maxPriorityFeePerGas ? (Number(feeData.maxPriorityFeePerGas) / 1e9).toFixed(2) : null;
+    const baseFee = block?.baseFeePerGas ? (Number(block.baseFeePerGas) / 1e9).toFixed(2) : null;
 
     return {
-      gasPrice: { gwei: gasPrice.toFixed(2) },
-      baseFee: { gwei: baseFee.toFixed(2) },
-      maxFeePerGas: { gwei: maxFee.toFixed(2) },
-      maxPriorityFeePerGas: { gwei: maxPriority.toFixed(2) },
-      blockNumber: block?.number || 0,
-      timestamp: block?.timestamp || 0,
+      gasPrice: { gwei: gasPrice },
+      baseFee: { gwei: baseFee },
+      maxFeePerGas: { gwei: maxFee },
+      maxPriorityFeePerGas: { gwei: maxPriority },
+      blockNumber: block?.number ?? null,
+      timestamp: block?.timestamp ?? null,
     };
   });
 }

@@ -5,13 +5,15 @@
  * Builds a connection graph (nodes + edges) up to N hops from an address.
  * Query param: ?depth=2 (default 2, max 5)
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getGraph } from '@/lib/address-graph';
 import { isValidBitcoinAddress, ERRORS, sanitizeInt } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ addr: string }> },
 ) {
@@ -31,7 +33,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'address-graph',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         depth,
         source: 'mempool.space',
       },
@@ -47,3 +49,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/graph/[addr]', get);

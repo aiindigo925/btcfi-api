@@ -2,18 +2,20 @@
  * Taproot Asset Info by Asset ID
  * GET /api/v1/taproot/assets/:addr/:assetId
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTaprootAssetInfo } from '@/lib/taproot-assets';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   _request: NextRequest,
   { params }: { params: Promise<{ addr: string; assetId: string }> },
 ) {
   const { addr, assetId } = await params;
 
-  if (!assetId || assetId.length < 10) {
+  if (!/^[0-9a-zA-Z]{10,128}$/.test(assetId)) {
     return NextResponse.json(
       { success: false, error: 'Invalid asset ID', code: 'INVALID_ASSET_ID' },
       { status: 400 },
@@ -33,7 +35,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'taproot-asset-info',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: 'TAP indexers',
       },
     });
@@ -48,3 +50,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/taproot/assets/[addr]/[assetId]', get);

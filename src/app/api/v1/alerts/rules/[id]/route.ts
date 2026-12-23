@@ -6,12 +6,13 @@
  * Auth: X-API-Key header required.
  */
 
+import { callerKey } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { deleteRule } from '@/lib/alert-rules';
 import { validateApiKey } from '@/lib/api-keys';
 
 function getApiKey(request: NextRequest): string | null {
-  return request.headers.get('X-API-Key') || request.headers.get('x-api-key');
+  return callerKey(request.headers);
 }
 
 async function handleDelete(

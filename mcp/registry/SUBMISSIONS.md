@@ -1,3 +1,5 @@
+> 2026-12-24: do not use the texts below as they are. Name, address, number of tools and description are now in `../server.json` and `../README.md` (hosted server, 25 tools, no ZK proofs, key needed).
+
 # Registry & Directory Submissions — BTCFi MCP Server
 
 **Server:** `@aiindigo/btcfi-mcp` v3.0.1  

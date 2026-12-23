@@ -1,12 +1,14 @@
 /**
- * Wallet Portfolio Analytics — UTXO analysis, cost basis, PnL.
+ * Wallet Portfolio Analytics — balance, coins and their age.
  * GET /api/v1/intelligence/portfolio/:addr
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getPortfolioAnalytics } from '@/lib/portfolio';
 import { isValidBitcoinAddress, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ addr: string }> },
 ) {
@@ -24,7 +26,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'portfolio-analytics',
-        pricing: '$0.03/call',
+        pricing: priced('$0.03/call'),
         source: 'mempool.space',
       },
     });
@@ -39,3 +41,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/portfolio/[addr]', get);

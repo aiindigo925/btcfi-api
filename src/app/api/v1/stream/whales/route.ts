@@ -5,6 +5,7 @@
  * Price: $0.01 USDC
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest } from 'next/server';
 import { pollWhaleEvents, formatSSE, formatHeartbeat } from '@/lib/events';
 import { sanitizeInt } from '@/lib/validation';
@@ -12,7 +13,7 @@ import { sanitizeInt } from '@/lib/validation';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const minBtc = sanitizeInt(searchParams.get('min'), 100, 1, 100000);
 
@@ -84,3 +85,5 @@ export async function GET(request: NextRequest) {
     },
   });
 }
+
+export const GET = locked('/api/v1/stream/whales', get);

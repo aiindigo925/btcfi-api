@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getBlock, getBtcPrice } from '@/lib/bitcoin';
 import { parseBlockId, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
@@ -46,8 +47,10 @@ export async function GET(
     });
   } catch {
     return NextResponse.json(
-      { success: false, error: 'Block not found', code: 'NOT_FOUND' },
+      { success: false, error: 'The source does not know this block, or it did not answer.', code: 'NO_ANSWER' },
       { status: 404 }
     );
   }
 }
+
+export const GET = locked('/api/v1/block/[id]', get);

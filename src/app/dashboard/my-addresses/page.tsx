@@ -11,7 +11,7 @@ const label = { color: '#666', fontSize: '11px', textTransform: 'uppercase' as c
 interface AddressData {
   address: string;
   balance?: { confirmed?: { btc?: string; usd?: string } };
-  risk?: { overallScore?: number; threatLevel?: string };
+  seen?: number;
   loading: boolean;
 }
 
@@ -40,7 +40,7 @@ export default function MyAddressesPage() {
         [addr]: {
           address: addr,
           balance: balRes?.balance || undefined,
-          risk: riskRes?.data ? { overallScore: riskRes.data.overallScore, threatLevel: riskRes.data.threatLevel } : undefined,
+          seen: riskRes?.data ? riskRes.data.seen.length : undefined,
           loading: false,
         },
       }));
@@ -116,26 +116,20 @@ export default function MyAddressesPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
           {btcAddresses.map(addr => {
             const data = addressData[addr];
-            const riskColor = !data?.risk ? '#666' :
-              data.risk.overallScore === 0 ? '#4ade80' :
-              (data.risk.overallScore ?? 0) <= 30 ? '#4ade80' :
-              (data.risk.overallScore ?? 0) <= 55 ? '#fbbf24' : '#ef4444';
             return (
               <div key={addr} style={{ ...card, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <code style={{ color: '#fff', fontSize: '13px', wordBreak: 'break-all' }}>{addr}</code>
                   {data?.balance?.confirmed && (
                     <div style={{ marginTop: '4px', fontSize: '13px' }}>
-                      <span style={{ color: '#f7931a', fontWeight: 600 }}>{data.balance.confirmed.btc || '0'} BTC</span>
-                      <span style={{ color: '#888', marginLeft: '8px' }}>{data.balance.confirmed.usd || '$0'}</span>
+                      <span style={{ color: '#f7931a', fontWeight: 600 }}>{data.balance.confirmed.btc ?? '—'} BTC</span>
+                      <span style={{ color: '#888', marginLeft: '8px' }}>${data.balance.confirmed.usd ?? '—'}</span>
                     </div>
                   )}
-                  {data?.risk && (
-                    <div style={{ marginTop: '4px', fontSize: '12px' }}>
-                      <span style={{ color: riskColor }}>Risk: {data.risk.overallScore}/100 ({data.risk.threatLevel})</span>
-                    </div>
+                  {data?.seen !== undefined && (
+                    <div style={{ marginTop: '4px', fontSize: '12px', color: '#888' }}>{data.seen === 0 ? 'None of our 8 rules fits' : `${data.seen} of our 8 rules seen`}</div>
                   )}
-                  {data?.loading && <div style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>Analyzing...</div>}
+                  {data?.loading && <div style={{ color: '#666', fontSize: '12px', marginTop: '4px' }}>Looking up...</div>}
                 </div>
                 <div style={{ display: 'flex', gap: '8px', marginLeft: '12px', flexShrink: 0 }}>
                   {!data && (
@@ -150,7 +144,7 @@ export default function MyAddressesPage() {
                     href={`/safe?addr=${addr}`}
                     style={{ background: '#1a1a1a', border: '1px solid #333', color: '#888', borderRadius: '4px', padding: '4px 8px', fontSize: '11px', textDecoration: 'none', fontFamily: 'inherit' }}
                   >
-                    Full Report
+                    Details
                   </a>
                   <button
                     onClick={() => removeBtcAddress(addr)}
@@ -165,11 +159,6 @@ export default function MyAddressesPage() {
         </div>
       )}
 
-      {!connected && (
-        <div style={{ marginTop: '24px', color: '#555', fontSize: '12px', textAlign: 'center' }}>
-          Connect a wallet in the sidebar for elevated rate limits (500 req/min)
-        </div>
-      )}
     </div>
   );
 }

@@ -30,10 +30,11 @@ const TIER_COLORS: Record<string, string> = {
   enterprise: '#4ade80',
 };
 
+/** Keys are given on request; nothing can be bought here. */
 const TIER_PRICES: Record<string, string> = {
-  free: 'Free',
-  pro: '$29/mo',
-  enterprise: '$299/mo',
+  free: 'On request',
+  pro: 'On request',
+  enterprise: 'On request',
 };
 
 const card: React.CSSProperties = { background: '#111', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '16px', marginBottom: '12px' };
@@ -161,8 +162,7 @@ export default function ApiKeysPage() {
         <div style={{ ...card, maxWidth: '480px' }}>
           <div style={{ ...label, marginBottom: '12px' }}>Enter your API Key</div>
           <p style={{ color: '#666', fontSize: '12px', marginBottom: '12px' }}>
-            Get your API key from the admin dashboard, or contact support to request one.
-            API keys provide a simpler alternative to x402 micropayments.
+            No key yet? Ask for one at <a href="https://aiindigo.com/contact" style={{ color: '#f7931a' }}>aiindigo.com/contact</a>.
           </p>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
@@ -284,7 +284,7 @@ export default function ApiKeysPage() {
           {keyInfo.tier !== 'enterprise' && (
             <div style={{ marginTop: '12px', padding: '8px 12px', background: '#0a0a0a', borderRadius: '6px', border: '1px solid #222' }}>
               <span style={{ color: '#888', fontSize: '11px' }}>
-                💡 Upgrade to {keyInfo.tier === 'free' ? 'Pro ($29/mo, 1000/day)' : 'Enterprise ($299/mo, unlimited)'}
+                Need more calls? Ask at aiindigo.com/contact
               </span>
             </div>
           )}

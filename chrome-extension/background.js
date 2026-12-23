@@ -17,7 +17,8 @@ async function updateBadge() {
     const api = await getApiUrl();
     const res = await fetch(`${api}/api/v1/fees`);
     const data = await res.json();
-    const price = data?.price?.btcUsd || 0;
+    const price = data?.price?.btcUsd;
+    if (!price) throw new Error('no price'); // the badge shows ... and not 0
     const text = price >= 100000
       ? `${Math.round(price / 1000)}K`
       : price >= 10000
@@ -32,7 +33,7 @@ async function updateBadge() {
 
 // ============ WHALE ALERTS ============
 
-let lastWhaleCheck = 0;
+const seenWhales = new Set(); // the API gives no time for a transaction, so remember which ones were shown
 
 async function checkWhales() {
   try {
@@ -47,17 +48,16 @@ async function checkWhales() {
     for (const whale of whales.slice(0, 3)) {
       const btc = parseFloat(whale.totalValueBtc || '0');
       if (btc < settings.whaleThreshold) continue;
-      if (whale.timestamp && whale.timestamp <= lastWhaleCheck) continue;
+      if (seenWhales.has(whale.txid)) continue;
+      seenWhales.add(whale.txid);
 
-      const signal = whale.signal === 'buy' ? '🟢 BUY' : whale.signal === 'sell' ? '🔴 SELL' : '🐋';
       chrome.notifications.create(`whale-${whale.txid?.slice(0, 8)}`, {
         type: 'basic',
         iconUrl: 'icons/icon128.png',
-        title: `${signal} ${whale.totalValueBtc} BTC`,
-        message: `$${parseFloat(whale.totalValueUsd || '0').toLocaleString()} — Fee: ${whale.feeRate}`,
+        title: `🐋 ${whale.totalValueBtc} BTC`,
+        message: `$${parseFloat(whale.totalValueUsd || '0').toLocaleString()} · ${whale.patternText || ''} · Fee: ${whale.feeRate}`,
       });
     }
-    lastWhaleCheck = Date.now();
   } catch { /* silent */ }
 }
 
@@ -84,6 +84,14 @@ chrome.contextMenus.onClicked.addListener((info) => {
       getApiUrl().then(api => chrome.tabs.create({ url: `${api}/dashboard/address` })).catch(() => {});
     }
   }
+});
+
+// ============ ADDRESS CHECK (asked by content.js) ============
+// A page may not read our API from its own address, only the extension may. So the check failed on every page (2026-12-24)
+chrome.runtime.onMessage.addListener((msg, _sender, answer) => {
+  if (msg?.type !== 'check' || !/^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/.test(msg.addr)) return false;
+  getApiUrl().then(api => fetch(`${api}/api/v1/safe?addr=${encodeURIComponent(msg.addr)}`)).then(async r => answer({ status: r.status, data: r.ok ? (await r.json()).data : null })).catch(() => answer({ status: 0, data: null }));
+  return true;
 });
 
 // ============ ALARMS ============

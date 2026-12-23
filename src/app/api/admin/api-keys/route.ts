@@ -18,6 +18,8 @@ import {
   type ApiKeyTier,
 } from '@/lib/api-keys';
 
+import { sameSecret } from '@/lib/require-key';
+
 export const dynamic = 'force-dynamic';
 
 const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
@@ -26,7 +28,7 @@ function checkAdminAuth(request: NextRequest): boolean {
   const adminKey = request.headers.get('X-Admin-Key')
     || (request.headers.get('Authorization') || '').replace('Bearer ', '')
     || '';
-  return ADMIN_KEY !== '' && adminKey === ADMIN_KEY;
+  return sameSecret(adminKey, ADMIN_KEY);
 }
 
 export async function GET(request: NextRequest) {
@@ -44,8 +46,7 @@ export async function GET(request: NextRequest) {
     // Merge key info with usage stats
     const keysWithStats = keys.map((keyInfo) => ({
       ...keyInfo,
-      // Mask key in listing — show prefix + last 4 chars
-      keyPreview: `${keyInfo.key.slice(0, 11)}...${keyInfo.key.slice(-4)}`,
+      keyPreview: keyInfo.key, // 2026-12-24: `key` itself is the preview now; the list gave every full key
       usage: stats[keyInfo.keyHash] || null,
     }));
 

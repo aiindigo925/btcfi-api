@@ -27,7 +27,7 @@ export default function FeesPage() {
           return r.json();
         })
         .then(d => setPrediction(d.data || d))
-        .catch((e: Error) => setPredictionError(e.message || 'Failed to load AI predictions')),
+        .catch((e: Error) => setPredictionError(e.message || 'No answer')),
     ]).finally(() => setLoading(false));
   }, []);
 
@@ -96,24 +96,22 @@ export default function FeesPage() {
 
       {predictionError && (
         <div style={{ ...card, border: '1px solid #ef444433' }}>
-          <div style={{ color: '#ef4444', fontSize: '13px' }}>⚠ AI predictions unavailable: {predictionError}</div>
+          <div style={{ color: '#ef4444', fontSize: '13px' }}>⚠ The queue is not available: {predictionError}</div>
         </div>
       )}
 
       {prediction && (
         <div style={card}>
-          <div style={{ color: '#666', fontSize: '11px', marginBottom: '12px' }}>AI FEE PREDICTION</div>
+          <div style={{ color: '#666', fontSize: '11px', marginBottom: '12px' }}>THE QUEUE OF THIS MOMENT</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
-            {(prediction.predictions || []).slice(0, 3).map((pred: any) => (
-              <div key={pred.window} style={{ textAlign: 'center' as const }}>
-                <div style={{ color: '#888', fontSize: '12px' }}>{pred.window}</div>
-                <div style={{ color: '#f7931a', fontSize: '16px', fontWeight: 600 }}>
-                  {pred.predictedFeeRate || '—'} sat/vB
-                </div>
-                <div style={{ color: '#666', fontSize: '11px' }}>{pred.confidence || ''} — {pred.reasoning?.slice(0, 40) || ''}</div>
+            {(prediction.predictions || []).slice(0, 3).map((step: any) => (
+              <div key={step.window} style={{ textAlign: 'center' as const }}>
+                <div style={{ color: '#888', fontSize: '12px' }}>First {step.blocks} blocks</div>
+                <div style={{ color: '#f7931a', fontSize: '16px', fontWeight: 600 }}>{step.feeRate === null ? 'the whole queue' : `above ${step.feeRate} sat/vB`}</div>
               </div>
             ))}
           </div>
+          <div style={{ color: '#666', fontSize: '11px', marginTop: '12px' }}>{prediction.rule}</div>
         </div>
       )}
     </div>

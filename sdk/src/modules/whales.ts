@@ -35,7 +35,8 @@ export class WhalesModule {
   }
 
   /**
-   * Get current whale market signals (accumulation, distribution, etc.).
+   * Market signals.
+   * @deprecated The API does not offer this any more (410): it was guessed from about 25 coins.
    */
   async signals(): Promise<WhalesSignalsResponse> {
     return this.http.request('/api/v1/intelligence/signal');
@@ -43,6 +44,7 @@ export class WhalesModule {
 
   /**
    * Get MVRV (Market Value to Realized Value) ratio.
+   * @deprecated The API does not offer this any more (410): it was guessed from about 25 coins.
    */
   async mvrv(): Promise<WhalesMVResponse> {
     return this.http.request('/api/v1/intelligence/mvrv');
@@ -50,6 +52,7 @@ export class WhalesModule {
 
   /**
    * Get SOPR (Spent Output Profit Ratio).
+   * @deprecated The API does not offer this any more (410): it was guessed from about 25 coins.
    */
   async sopr(): Promise<WhalesSOPRResponse> {
     return this.http.request('/api/v1/intelligence/sopr');

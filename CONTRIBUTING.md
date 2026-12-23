@@ -67,7 +67,7 @@ Use conventional commits:
 
 1. Create the route handler in `app/api/v1/<endpoint>/route.ts`
 2. Add input validation and error handling
-3. Add x402 pricing metadata
+3. Wrap the route in `locked`, add it to `src/lib/routes.ts` and its price to `src/lib/x402.ts`
 4. Update `llms.txt` in `public/`
 5. Update `docs/ARCHITECTURE.md`
 6. Add tests

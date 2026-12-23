@@ -8,8 +8,7 @@
 import BTCFi from '@aiindigo/btcfi';
 
 const btcfi = new BTCFi({
-  paymentNetwork: 'base',
-  evmPrivateKey: process.env.EVM_PRIVATE_KEY,
+  apiKey: process.env.BTCFI_API_KEY,
 });
 
 async function main() {

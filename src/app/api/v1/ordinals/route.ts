@@ -3,12 +3,13 @@
  * GET /api/v1/ordinals — inscription stats, BRC-20 tokens, Runes data
  */
 
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getOrdinalsStats, getBRC20Token, getRunesStats } from '@/lib/ordinals';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: Request) {
+async function get(request: Request) {
   try {
     const url = new URL(request.url);
     const ticker = url.searchParams.get('ticker');
@@ -34,3 +35,5 @@ export async function GET(request: Request) {
     return NextResponse.json({ success: false, error: 'Failed to fetch ordinals data' }, { status: 500 });
   }
 }
+
+export const GET = locked('/api/v1/ordinals', get);

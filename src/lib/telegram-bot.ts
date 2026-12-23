@@ -2,17 +2,17 @@
  * BTCFi Telegram Bot — grammY
  *
  * Commands: /price, /fees, /mempool, /address, /tx, /whale, /risk, /network,
- *           /mining, /lightning, /signal, /l2, /block, /mvrv, /sopr, /nupl,
- *           /entity, /portfolio, /staking, /threat, /eth_addr, /sol_addr,
+ *           /mining, /lightning, /l2, /block, /entity, /portfolio, /staking, /threat, /eth_addr, /sol_addr,
  *           /watch, /unwatch, /watchlist, /alerts, /help
  * Inline mode: @BTC_Fi_Bot <address>
- * Channel posting: @BTCFi_Whales whale alerts with buy/sell signals (MP5 Phase 1)
+ * Channel posting: @BTCFi_Whales large transactions, only what is seen in them
  *
  * Security: Redis-backed per-user rate limiting on all commands.
  * Lazy-initialized: grammY throws on empty token, so Bot is only
  * created when TELEGRAM_BOT_TOKEN is set and first update arrives.
  */
 
+import { OFFERED } from '@/lib/offer';
 import { Bot, InlineKeyboard } from 'grammy';
 import { addWatch, removeWatch, getWatchlist, setAlerts, getAlerts } from './watchlist';
 import { getRedis } from './redis';
@@ -21,13 +21,10 @@ import {
   portfolioRemove,
   portfolioList,
   portfolioCount,
-  isDigestEnabled,
   setDigestEnabled,
   getAlertList,
-  addAlert,
   removeAlert,
   MAX_PORTFOLIO,
-  MAX_ALERTS,
 } from './telegram-premium';
 
 const API = process.env.BTCFI_API_URL || 'https://btcfi.aiindigo.com';
@@ -38,7 +35,7 @@ const WHALE_CHANNEL_ID = process.env.WHALE_CHANNEL_ID || '';
 // Footer for DM bot responses
 const FOOTER =
   '\n\n\u2014\n'
-  + '_\ud83d\udca1 Full API:_ [btcfi\\.aiindigo\\.com](https://btcfi.aiindigo.com) _\\|_ `npm i @aiindigo/btcfi`\n'
+  + '_\ud83d\udca1 Full API:_ [btcfi\\.aiindigo\\.com](https://btcfi.aiindigo.com)\n'
   + '[AI Indigo](https://aiindigo.com) _\\|_ [FutureTools AI](https://futuretoolsai.com) _\\|_ [OpenClaw Terrace](https://openclawterrace.com)';
 
 // Plain footer for non-markdown responses
@@ -48,7 +45,7 @@ const PLAIN_FOOTER =
 // HTML footer for price responses (avoids MarkdownV2 escaping issues with URLs)
 const HTML_PRICE_FOOTER =
   '\n\n\u2014\n'
-  + '\ud83d\udca1 <i>Full API:</i> <a href="https://btcfi.aiindigo.com">btcfi.aiindigo.com</a> | <code>npm i @aiindigo/btcfi</code>\n'
+  + '\ud83d\udca1 <i>Full API:</i> <a href="https://btcfi.aiindigo.com">btcfi.aiindigo.com</a>\n'
   + '<a href="https://aiindigo.com">AI Indigo</a> | <a href="https://futuretoolsai.com">FutureTools AI</a> | <a href="https://openclawterrace.com">OpenClaw Terrace</a>';
 
 // Footer for channel posts
@@ -77,29 +74,23 @@ async function getBot(): Promise<Bot> {
       { command: 'mempool', description: 'Mempool summary' },
       { command: 'address', description: 'Balance & stats' },
       { command: 'tx', description: 'TX details' },
-      { command: 'whale', description: 'Whale alert feed' },
-      { command: 'risk', description: 'Risk analysis' },
+      { command: 'whale', description: 'Large transactions seen now' },
+      { command: 'risk', description: 'Counts of an address' },
       { command: 'network', description: 'Network health' },
       { command: 'mining', description: 'Mining analytics' },
       { command: 'lightning', description: 'Lightning Network stats' },
-      { command: 'signal', description: 'Composite buy/sell signal' },
       { command: 'l2', description: 'Bitcoin L2 ecosystem' },
       { command: 'block', description: 'Latest blocks' },
-      { command: 'mvrv', description: 'MVRV Z-Score' },
-      { command: 'sopr', description: 'SOPR metric' },
-      { command: 'nupl', description: 'Net Unrealized P/L' },
-      { command: 'entity', description: 'Entity cluster lookup' },
       { command: 'portfolio', description: 'Portfolio management' },
-      { command: 'staking', description: 'Staking status' },
-      { command: 'threat', description: 'Security threat check' },
+      { command: 'threat', description: 'What 8 plain rules see in an address' },
       { command: 'eth_addr', description: 'ETH address lookup' },
       { command: 'sol_addr', description: 'SOL address lookup' },
       { command: 'watch', description: 'Watch address' },
       { command: 'unwatch', description: 'Stop watching' },
       { command: 'watchlist', description: 'Your watched addresses' },
-      { command: 'alerts', description: 'Advanced alerts' },
+      { command: 'alerts', description: 'Balance alerts on or off' },
       { command: 'help', description: 'Show commands' },
-      { command: 'digest', description: 'Daily BTC digest' },
+      { command: 'digest', description: 'Price, fees, large transactions now' },
       { command: 'eth_gas', description: 'ETH gas prices' },
       { command: 'sol_fees', description: 'SOL network fees' },
       { command: 'help', description: 'Show all commands' },
@@ -129,35 +120,15 @@ async function checkCommandRateLimit(_userId: number): Promise<boolean> {
 
 // ============ WHALE CHANNEL POSTING (MP5 Phase 1) =
 
-/** Build a relatable comparison line for whale posts based on USD value. */
-function buildWhaleComparison(usdFormatted: string): string {
-  const raw = parseFloat(usdFormatted.replace(/,/g, '')) || 0;
-  if (raw <= 0) return '';
-  let line = '';
-  if (raw < 500000) {
-    line = '\u2615 \u2248 ' + Math.round(raw / 5) + ' premium coffees';
-  } else if (raw < 2000000) {
-    line = '\ud83d\ude97 \u2248 ' + Math.round(raw / 50000) + ' Tesla Model 3s';
-  } else if (raw < 10000000) {
-    line = '\ud83c\udfe0 \u2248 ' + Math.round(raw / 500000) + ' US homes';
-  } else if (raw < 50000000) {
-    line = '\ud83c\udfe2 \u2248 ' + Math.round(raw / 5000000) + ' commercial properties';
-  } else {
-    line = '\ud83c\udfd7\ufe0f \u2248 ' + Math.round(raw / 50000000) + ' skyscrapers';
-  }
-  return '\n' + line;
-}
-
 export async function postWhaleToChannel(whale: {
   txid: string;
   totalValueBtc: string;
   totalValueUsd: string;
   fee: number;
   feeRate: string;
-  inputs: number;
-  outputs: number;
-  signal?: 'buy' | 'sell' | 'transfer';
-  signalReason?: string;
+  inputs: number | null;
+  outputs: number | null;
+  patternText?: string;
 }): Promise<void> {
   if (!WHALE_CHANNEL_ID || !TOKEN) return;
 
@@ -166,7 +137,6 @@ export async function postWhaleToChannel(whale: {
 
     const usdFormatted = parseFloat(whale.totalValueUsd).toLocaleString('en-US');
     const txShort = whale.txid.slice(0, 16);
-    const sig = whale.signal || 'transfer';
 
     // Scale emoji count by BTC value:
     // 10-50 BTC = 1, 50-100 = 2, 100-250 = 3, 250-500 = 4, 500-1000 = 5,
@@ -176,25 +146,13 @@ export async function postWhaleToChannel(whale: {
       : btcVal >= 2500 ? 7 : btcVal >= 1000 ? 6 : btcVal >= 500 ? 5
       : btcVal >= 250 ? 4 : btcVal >= 100 ? 3 : btcVal >= 50 ? 2 : 1;
 
-    // Signal-based header with scaled emojis
-    let header: string;
-    if (sig === 'buy') {
-      const arrows = '\ud83d\udfe2'.repeat(scale);
-      header = arrows + ' <b>WHALE BUY</b> ' + arrows;
-    } else {
-      const arrows = '\ud83d\udd34'.repeat(scale);
-      header = arrows + ' <b>WHALE SELL</b> ' + arrows;
-    }
-
-    // Signal reason line
-    let signalLine = '';
-    if (sig !== 'transfer' && whale.signalReason) {
-      signalLine = '\ud83d\udcca <i>' + escHtml(whale.signalReason) + '</i>\n';
-    }
+    const fish = '\ud83d\udc0b'.repeat(scale);
+    const header = fish + ' <b>LARGE TRANSACTION</b>';
+    const patternLine = whale.patternText ? '\ud83d\udd0e <i>' + escHtml(whale.patternText) + '</i>\n' : '';
 
     // I/O line (only if we have data)
     let ioLine = '';
-    if (whale.inputs > 0 || whale.outputs > 0) {
+    if (whale.inputs !== null && whale.outputs !== null) {
       ioLine = '\ud83d\udce5 Inputs: ' + whale.inputs + ' \u00b7 \ud83d\udce4 Outputs: ' + whale.outputs + '\n';
     }
 
@@ -203,8 +161,7 @@ export async function postWhaleToChannel(whale: {
       + '\ud83d\udcc4 TX: <code>' + escHtml(txShort) + '...</code>\n'
       + '\u26fd Fee: ' + escHtml(whale.feeRate) + '\n'
       + ioLine
-      + signalLine
-      + buildWhaleComparison(usdFormatted)
+      + patternLine
       + CH_FOOTER;
 
     await b.api.sendMessage(WHALE_CHANNEL_ID, msg, {
@@ -232,6 +189,9 @@ async function api(path: string): Promise<any> {
 function esc(s: string): string {
   return String(s).replace(/[_*\[\]()~`>#+\-=|{}.!\\]/g, '\\$&');
 }
+
+/** A value for MarkdownV2, or a dash when the source did not give one. Never 0 for "not known". */
+const show = (v: unknown): string => (v === null || v === undefined || v === '' || Number.isNaN(v) ? '\u2014' : esc(typeof v === 'number' ? v.toLocaleString('en-US', { maximumFractionDigits: 8 }) : String(v)));
 
 /** Escape text for HTML parse_mode. */
 function escHtml(s: string): string {
@@ -378,7 +338,7 @@ async function fetchCoinGeckoPrices(): Promise<Record<string, number>> {
 }
 
 const PRICE_SIMPLE_KB = new InlineKeyboard()
-  .text('\ud83c\udf0d 40+ Currencies', 'price_expand')
+  .text('\ud83c\udf0d More currencies', 'price_expand')
   .text('\ud83d\udd04 Refresh', 'price_refresh');
 
 const PRICE_EXPANDED_KB = new InlineKeyboard()
@@ -396,20 +356,18 @@ function registerCommands(b: Bot): void {
     + '/address \u2014 Address info\n'
     + '/tx \u2014 Transaction details\n'
     + '/whale \u2014 Recent whale movements\n'
-    + '/risk \u2014 Address risk score\n'
+    + '/risk \u2014 Counts of an address\n'
     + '/network \u2014 Network health\n'
     + '/mining \u2014 Mining analytics\n'
     + '/lightning \u2014 Lightning Network\n'
-    + '/signal \u2014 Cycle signal\n'
     + '/l2 \u2014 Bitcoin L2 ecosystem\n'
     + '/block \u2014 Latest blocks\n'
-    + '/entity \u2014 Entity cluster\n'
     + '/portfolio \u2014 Portfolio management\n'
     + '/watch \u2014 Watch an address\n'
     + '/unwatch \u2014 Stop watching\n'
     + '/watchlist \u2014 Your watched addresses\n'
-    + '/alerts \u2014 Advanced alerts\n'
-    + '/digest \u2014 Daily BTC digest\n'
+    + '/alerts \u2014 Balance alerts on or off\n'
+    + '/digest \u2014 Price, fees, large transactions now\n'
     + '/help \u2014 This message\n'
     + FOOTER,
     { parse_mode: 'MarkdownV2' }, 'start'
@@ -427,30 +385,24 @@ function registerCommands(b: Bot): void {
     + '/block \u2014 Latest blocks\n\n'
     + '*Intelligence*\n'
     + '/whale \u2014 Whale alert feed\n'
-    + '/risk \u2014 Risk analysis\n'
+    + '/risk \u2014 Counts of an address\n'
     + '/network \u2014 Network health\n'
     + '/mining \u2014 Mining analytics\n'
     + '/lightning \u2014 Lightning Network\n'
-    + '/signal \u2014 Composite cycle signal\n'
     + '/l2 \u2014 Bitcoin L2 ecosystem\n'
-    + '/entity \u2014 Entity cluster lookup\n\n'
-    + '*On\\-Chain Metrics*\n'
-    + '/mvrv \u2014 MVRV Z\\-Score\n'
-    + '/sopr \u2014 SOPR metric\n'
-    + '/nupl \u2014 Net Unrealized P/L\n\n'
     + '*Multi\\-Chain*\n'
     + '/eth\\_addr \u2014 ETH address lookup\n'
     + '/sol\\_addr \u2014 SOL address lookup\n'
-    + '/staking \u2014 Staking status\n\n'
+    + '\n'
     + '*Watchlist*\n'
     + '/watch \u2014 Watch address\n'
     + '/unwatch \u2014 Stop watching\n'
     + '/watchlist \u2014 Your watched addresses\n'
-    + '/alerts \u2014 Advanced alerts \\(whale/price/fee\\)\n\n'
+    + '/alerts \u2014 Balance alerts on or off\n\n'
     
     
     + '/portfolio \u2014 Multi\\-address portfolio\n'
-    + '/digest \u2014 Daily BTC digest \\(Pro\\)'
+    + '/digest \u2014 Price, fees, large transactions now'
     + FOOTER,
     { parse_mode: 'MarkdownV2' }, 'help'
   ));
@@ -504,11 +456,11 @@ function registerCommands(b: Bot): void {
       const data = await api('/api/v1/fees');
       const r = data.fees?.recommended || {};
       const e = data.estimate || {};
-      const fast = e.fastest?.usd ? ' \\(' + esc(e.fastest.usd) + '\\)' : '';
-      const med = e.medium?.usd ? ' \\(' + esc(e.medium.usd) + '\\)' : '';
-      const slow = e.slow?.usd ? ' \\(' + esc(e.slow.usd) + '\\)' : '';
+      const fast = e.fastest?.usd ? ' \\($' + esc(e.fastest.usd) + '\\)' : '';
+      const med = e.medium?.usd ? ' \\($' + esc(e.medium.usd) + '\\)' : '';
+      const slow = e.slow?.usd ? ' \\($' + esc(e.slow.usd) + '\\)' : '';
       await replySafe(ctx, 
-        '\u26fd *Fee Estimates*\n\n'
+        '\u26fd *Fees now* \\(in dollars for a payment of 250 vB\\)\n\n'
         + '\ud83d\ude80 Fast: ' + esc(r.fastestFee || '\u2014') + ' sat/vB' + fast + '\n'
         + '\u23f1 Medium: ' + esc(r.halfHourFee || '\u2014') + ' sat/vB' + med + '\n'
         + '\ud83d\udc0c Slow: ' + esc(r.hourFee || '\u2014') + ' sat/vB' + slow + '\n'
@@ -532,7 +484,7 @@ function registerCommands(b: Bot): void {
       const m = data.mempool || {};
       await replySafe(ctx, 
         '\ud83c\udfca *Mempool*\n\n'
-        + '\ud83d\udcca Transactions: ' + esc((m.count || 0).toLocaleString()) + '\n'
+        + '\ud83d\udcca Transactions: ' + show(m.count) + '\n'
         + '\ud83d\udcbe Size: ' + esc(m.vsizeMB || '\u2014') + ' MB\n'
         + '\ud83d\udcb0 Total fees: ' + esc(m.totalFeeBTC || '\u2014') + ' BTC' + FOOTER,
         { parse_mode: 'MarkdownV2' }, 'mempool'
@@ -558,9 +510,9 @@ function registerCommands(b: Bot): void {
       await replySafe(ctx, 
         '\ud83d\udccd *Address*\n\n'
         + '`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + esc(addr.slice(-6)) + '`\n\n'
-        + '\ud83d\udcb0 Balance: ' + esc(bal.btc || '0') + ' BTC \\(\\$' + esc(bal.usd || '0') + '\\)\n'
-        + '\ud83d\udcca Transactions: ' + (s.txCount || 0) + '\n'
-        + '\ud83d\udce5 Funded: ' + (s.fundedTxos || 0) + ' \u00b7 \ud83d\udce4 Spent: ' + (s.spentTxos || 0) + FOOTER,
+        + '\ud83d\udcb0 Balance: ' + show(bal.btc) + ' BTC \\(\\$' + show(bal.usd) + '\\)\n'
+        + '\ud83d\udcca Transactions: ' + show(s.txCount) + '\n'
+        + '\ud83d\udce5 Funded: ' + show(s.fundedTxos) + ' \u00b7 \ud83d\udce4 Spent: ' + show(s.spentTxos) + FOOTER,
         { parse_mode: 'MarkdownV2' }, 'address'
       );
     } catch (err) {
@@ -568,7 +520,7 @@ function registerCommands(b: Bot): void {
       if (err instanceof TypeError || (err as any)?.code === 'ECONNREFUSED' || (err as any)?.name === 'AbortError') {
         await replySafe(ctx, '\u26a0\ufe0f Network error \u2014 try again in a moment.');
       } else {
-        await replySafe(ctx, '\u274c Address not found on blockchain.\nCheck the address and try again.');
+        await replySafe(ctx, '\u274c The source did not answer. This says nothing about the address.');
       }
     }
   });
@@ -597,7 +549,7 @@ function registerCommands(b: Bot): void {
       await replySafe(ctx, msg, { parse_mode: 'MarkdownV2' }, 'tx');
     } catch (err) {
       console.error('[Telegram] /tx failed:', err);
-      await replySafe(ctx, '\u274c Transaction not found');
+      await replySafe(ctx, '\u274c The source does not know this transaction, or it did not answer.');
     }
   });
 
@@ -611,8 +563,8 @@ function registerCommands(b: Bot): void {
       if (!blocks.length) return replySafe(ctx, '\u274c No blocks available');
       const lines = blocks.map((bl: any) => {
         const time = new Date(bl.time || bl.timestamp * 1000);
-        const ago = Math.round((Date.now() - time.getTime()) / 60000);
-        return '\ud83d\udce6 #' + bl.height + ' \u2014 ' + bl.txCount + ' txs \u2014 ' + ago + 'm ago';
+        const ago = Math.max(0, Math.round((Date.now() - time.getTime()) / 60000)); // a block may carry a time a little ahead
+        return '\ud83d\udce6 \\#' + bl.height + ' \u2014 ' + show(bl.txCount) + ' txs \u2014 ' + ago + 'm ago';
       });
       await replySafe(ctx, 
         '\ud83d\udce6 *Latest Blocks*\n\n'
@@ -634,9 +586,8 @@ function registerCommands(b: Bot): void {
     try {
       const data = await api('/api/v1/intelligence/whales');
       const whales = data.data?.transactions || [];
-      if (!whales.length) return replySafe(ctx, '\ud83d\udc0b No recent whale activity');
+      if (!whales.length) return replySafe(ctx, '\ud83d\udc0b No large transactions in our sample right now');
       const lines = whales.slice(0, 5).map((w: any) => {
-        const sigEmoji = w.signal === 'buy' ? '\ud83d\udfe2' : w.signal === 'sell' ? '\ud83d\udd34' : '\ud83d\udfe1';
         const btcVal = w.totalValueBtc || '?';
         const usdVal = w.totalValueUsd ? '$' + parseFloat(w.totalValueUsd).toLocaleString('en-US', { maximumFractionDigits: 0 }) : '';
         let timeAgo = '';
@@ -648,9 +599,10 @@ function registerCommands(b: Bot): void {
           else if (mins < 1440) timeAgo = Math.floor(mins / 60) + 'h ago';
           else timeAgo = Math.floor(mins / 1440) + 'd ago';
         }
-        return sigEmoji + ' ' + esc(btcVal) + ' BTC'
-          + (usdVal ? ' (' + esc(usdVal) + ')' : '')
-          + (timeAgo ? ' \u2014 ' + esc(timeAgo) : '');
+        return '\ud83d\udc0b ' + esc(btcVal) + ' BTC'
+          + (usdVal ? ' \\(' + esc(usdVal) + '\\)' : '')
+          + (timeAgo ? ' \u2014 ' + esc(timeAgo) : '')
+          + (w.patternText ? '\n   ' + esc(w.patternText) : '');
       });
       await replySafe(ctx, '\ud83d\udc0b *Recent Whales*\n\n' + lines.join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'whale');
     } catch (err) {
@@ -664,27 +616,15 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     const addr = ctx.match?.trim();
-    if (!addr || !looksLikeBtcAddress(addr)) {
-      return replySafe(ctx, 'Usage: /risk <bitcoin_address>');
-    }
+    if (!addr || !looksLikeBtcAddress(addr)) return replySafe(ctx, 'Usage: /risk <bitcoin_address>');
     try {
-      const data = await api('/api/v1/intelligence/risk/' + encodeURIComponent(addr));
-      const d = data.data || {};
-      const score = d.riskScore || 0;
-      const grade = d.riskGrade || '?';
-      const emoji = score < 30 ? '\ud83d\udfe2' : score < 50 ? '\ud83d\udfe1' : '\ud83d\udd34';
-      const bar = '\u2588'.repeat(Math.round(score / 10)) + '\u2591'.repeat(10 - Math.round(score / 10));
-      await replySafe(ctx, 
-        emoji + ' *Risk Analysis*\n\n'
-        + '`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + '`\n\n'
-        + 'Score: ' + score + '/100 \\(Grade ' + esc(grade) + '\\)\n'
-        + bar + '\n\n'
-        + esc(d.summary || '') + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'risk'
-      );
+      const d = (await api('/api/v1/intelligence/activity/' + encodeURIComponent(addr))).data;
+      await replySafe(ctx, '*Counts of an address*\n\n`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + esc(addr.slice(-6)) + '`\n\n' + [
+        'Balance: ' + show(d.balanceBtc) + ' BTC', 'Transactions: ' + show(d.txCount), 'Waiting for a block: ' + show(d.waitingTxCount), 'Unspent outputs: ' + show(d.utxoCount) + ' \\(' + show(d.dustUtxoCount) + ' of 546 sats or less\\)', '', '_Counts, no verdict\\. We do not give risk scores\\._',
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'risk');
     } catch (err) {
       console.error('[Telegram] /risk failed:', err);
-      await replySafe(ctx, '\u274c Risk analysis failed');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
@@ -693,25 +633,18 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     try {
-      const data = await api('/api/v1/intelligence/network');
-      const d = data.data || {};
-      const c = d.congestion || {};
-      const bp = d.blockProduction || {};
-      const fm = d.feeMarket || {};
-      const price = esc(Math.round(d.price?.usd || 0).toLocaleString());
-      await replySafe(ctx, 
-        '\ud83c\udf10 *Network Health*\n\n'
-        + '\ud83c\udfca Congestion: ' + esc(c.label || '\u2014') + ' \\(' + (c.level || 0) + '/10\\)\n'
-        + '\u26a1 Hashrate trend: ' + esc(d.hashrateTrend || '\u2014') + '\n'
-        + '\ud83d\udce6 Blocks/hour: ' + esc(bp.blocksPerHour || '\u2014') + '\n'
-        + '\u23f1 Avg interval: ' + esc(bp.avgIntervalSec || '\u2014') + 's\n'
-        + '\ud83d\ude80 Fast fee: ' + esc(fm.fastestFee || '\u2014') + ' sat/vB\n'
-        + '\ud83d\udcb5 BTC: \\$' + price + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'network'
-      );
+      const d = (await api('/api/v1/intelligence/network')).data;
+      await replySafe(ctx, '*Network now*\n\n' + [
+        'Waiting: ' + show(d.mempool.count) + ' transactions, about ' + show(d.mempool.blocksWaiting) + ' blocks',
+        'Block: ' + show(d.blockProduction.height),
+        'Time between the last ' + show(d.blockProduction.blocksLookedAt) + ' blocks: ' + show(d.blockProduction.avgIntervalSec) + ' s',
+        'Fast fee: ' + show(d.feeMarket.fastestFee) + ' sat/vB',
+        'Difficulty change in ' + show(d.difficultyAdjustment.blocksUntil) + ' blocks, expected: ' + show(d.difficultyAdjustment.expectedChangePercent) + ' %',
+        'BTC: $' + show(d.price.usd),
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'network');
     } catch (err) {
       console.error('[Telegram] /network failed:', err);
-      await replySafe(ctx, '\u274c Network health unavailable');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
@@ -720,27 +653,18 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     try {
-      const data = await api('/api/v1/intelligence/mining');
-      const d = data.data || {};
-      const h = d.hashrate || {};
-      const diff = d.difficulty || {};
-      const bs = d.blockStats || {};
-      const pools = (d.poolDistribution || []).slice(0, 5).map((p: any) =>
-        '  ' + esc(p.name) + ': ' + p.sharePercent + '%'
-      );
-      await replySafe(ctx, 
-        '\u26cf\ufe0f *Mining Analytics*\n\n'
-        + '\u26a1 Hashrate: ' + esc(h.hashrate || '\u2014') + '\n'
-        + '\ud83d\udd22 Difficulty: ' + esc(diff.adjusted || '\u2014') + '\n'
-        + '\ud83d\udce6 Blocks 24h: ' + (bs.blocksLast24h || '\u2014') + '\n'
-        + '\u23f1 Avg block: ' + esc(bs.avgBlockTime || '\u2014') + '\n\n'
-        + '*Top Pools:*\n'
-        + (pools.length ? pools.join('\n') : '\u2014') + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'mining'
-      );
+      const d = (await api('/api/v1/intelligence/mining')).data;
+      await replySafe(ctx, '*Mining*\n\n' + [
+        'Hashrate: ' + show(d.hashrate.hashrate),
+        'Difficulty change expected: ' + show(d.difficulty.expectedChangePercent) + ' %',
+        'Blocks in 24 hours: ' + show(d.blockStats.blocksLast24h),
+        'Time between the last ' + show(d.blockStats.avgBlockTimeOverBlocks) + ' blocks: ' + show(d.blockStats.avgBlockTime),
+        '', '*Pools, 24 hours:*',
+        ...(d.poolDistribution.length ? d.poolDistribution.slice(0, 5).map((p: { name: string; sharePercent: number }) => show(p.name) + ': ' + show(p.sharePercent) + ' %') : ['no answer']),
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'mining');
     } catch (err) {
       console.error('[Telegram] /mining failed:', err);
-      await replySafe(ctx, '\u274c Mining analytics unavailable');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
@@ -749,27 +673,20 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     try {
-      const data = await api('/api/v1/intelligence/lightning');
-      const d = data.data || {};
-      const topNodes = (d.topNodes || []).slice(0, 5).map((n: any) =>
-        '  ' + esc(n.alias) + ': ' + n.capacity.toLocaleString() + ' sats'
-      );
-      await replySafe(ctx, 
-        '\u26a1 *Lightning Network*\n\n'
-        + '\ud83c\udfe1 Capacity: ' + esc((d.totalCapacity || 0).toLocaleString()) + ' sats\n'
-        + '\ud83d\udd17 Channels: ' + esc((d.channelCount || 0).toLocaleString()) + '\n'
-        + '\ud83d\udcaa Avg channel: ' + esc((d.avgChannelSize || 0).toLocaleString()) + ' sats\n\n'
-        + '*Top Nodes:*\n'
-        + (topNodes.length ? topNodes.join('\n') : '\u2014') + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'lightning'
-      );
+      const d = (await api('/api/v1/intelligence/lightning')).data;
+      await replySafe(ctx, '*Lightning*\n\n' + [
+        'Capacity: ' + show(d.totalCapacity / 1e8) + ' BTC', 'Channels: ' + show(d.channelCount), 'Nodes: ' + show(d.nodeCount), 'Average channel: ' + show(d.avgChannelSize) + ' sats',
+        '', '*Largest nodes:*',
+        ...(d.topNodes.length ? d.topNodes.slice(0, 5).map((n: { alias: string; capacity: number }) => show(n.alias) + ': ' + show(n.capacity / 1e8) + ' BTC') : ['no answer']),
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'lightning');
     } catch (err) {
       console.error('[Telegram] /lightning failed:', err);
-      await replySafe(ctx, '\u274c Lightning data unavailable');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
   b.command('signal', async (ctx) => {
+    if (!OFFERED.market) return replySafe(ctx, 'Market signals are not offered.');
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
@@ -805,52 +722,18 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     try {
-      const data = await api('/api/v1/intelligence/l2');
-      const d = data.data || {};
-      const chains = (d.chains || []).slice(0, 6).map((c: any) => {
-        const arrow = c.change24h >= 0 ? '\ud83d\udcc8' : '\ud83d\udcc9';
-        return '  ' + esc(c.name) + ': $' + esc((c.tvl / 1e6).toFixed(1)) + 'M ' + arrow + ' ' + esc(c.change24h.toFixed(1)) + '%';
-      });
-      await replySafe(ctx, 
-        '\u26c1\ufe0f *Bitcoin L2 Ecosystem*\n\n'
-        + '\ud83d\udcb0 Total TVL: $' + esc(((d.totalTVL || 0) / 1e6).toFixed(1)) + 'M\n\n'
-        + '*Chains:*\n'
-        + (chains.length ? chains.join('\n') : '\u2014') + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'l2'
-      );
+      const d = (await api('/api/v1/intelligence/l2')).data;
+      await replySafe(ctx, '*Value on Bitcoin and chains around it*\n\n' + [
+        ...d.chains.map((c: { name: string; tvl: number }) => show(c.name) + ': $' + show(Math.round(c.tvl / 1e5) / 10) + 'M'),
+        '', 'Together: $' + show(Math.round(d.totalTVL / 1e5) / 10) + 'M', '_Source: DefiLlama_',
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'l2');
     } catch (err) {
       console.error('[Telegram] /l2 failed:', err);
-      await replySafe(ctx, '\u274c L2 data unavailable');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
-  b.command('entity', async (ctx) => {
-    if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
-      return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
-    }
-    const addr = ctx.match?.trim();
-    if (!addr || !looksLikeBtcAddress(addr)) {
-      return replySafe(ctx, 'Usage: /entity <bitcoin_address>');
-    }
-    try {
-      const data = await api('/api/v1/intelligence/entity/' + encodeURIComponent(addr));
-      const d = data.data || {};
-      const tags = (d.tags || []).map((t: string) => '#' + esc(t)).join(' ');
-      await replySafe(ctx, 
-        '\ud83c\udfe2 *Entity Lookup*\n\n'
-        + '`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + '`\n\n'
-        + 'Entity: ' + esc(d.entity || 'Unknown') + '\n'
-        + 'Type: ' + esc(d.entityType || '\u2014') + '\n'
-        + (tags ? 'Tags: ' + esc(tags) + '\n' : '')
-        + '\ud83d\udcb0 Balance: ' + esc(d.balance?.btc || '0') + ' BTC\n'
-        + '\ud83d\udcca Transactions: ' + (d.txCount || 0) + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'entity'
-      );
-    } catch (err) {
-      console.error('[Telegram] /entity failed:', err);
-      await replySafe(ctx, '\u274c Entity lookup failed');
-    }
-  });
+  b.command('entity', (ctx) => replySafe(ctx, 'Names of address owners are not offered.'));
 
   // ---- PORTFOLIO MANAGEMENT ----
 
@@ -926,33 +809,36 @@ function registerCommands(b: Bot): void {
       try {
         let totalBtc = 0;
         let totalUsd = 0;
-        const addressData: { label: string; address: string; btc: number; usd: number }[] = [];
+        const addressData: { label: string; address: string; btc: number | null }[] = []; // null: no answer
 
         // Fetch balances for all addresses
         for (const item of items) {
           try {
             const data = await api('/api/v1/address/' + encodeURIComponent(item.address));
             const bal = data.balance?.confirmed || {};
-            const btc = parseFloat(bal.btc) || 0;
+            const btc = parseFloat(bal.btc);
+            if (!Number.isFinite(btc)) throw new Error('no balance');
             const usd = parseFloat(bal.usd) || 0;
             totalBtc += btc;
             totalUsd += usd;
-            addressData.push({ label: item.label, address: item.address, btc, usd });
+            addressData.push({ label: item.label, address: item.address, btc });
           } catch {
-            addressData.push({ label: item.label, address: item.address, btc: 0, usd: 0 });
+            addressData.push({ label: item.label, address: item.address, btc: null });
           }
         }
 
+        const noAnswer = addressData.filter((a) => a.btc === null).length;
         const lines = addressData.map((a) => {
+          if (a.btc === null) return esc(a.label) + ': no answer';
           const pct = totalBtc > 0 ? ((a.btc / totalBtc) * 100).toFixed(1) : '0.0';
-          return esc(a.label) + ': ' + esc(a.btc.toFixed(8)) + ' BTC \\( ' + pct + '% \\\)';
+          return esc(a.label) + ': ' + esc(a.btc.toFixed(8)) + ' BTC \\(' + esc(pct) + '%\\)';
         });
 
         return replySafe(ctx, 
           '\ud83d\udcca *Portfolio Summary*\n\n'
           + '\ud83d\udcb0 *Total:* ' + esc(totalBtc.toFixed(8)) + ' BTC\n'
           + '\ud83d\udcb5 *USD:* $' + esc(Math.round(totalUsd).toLocaleString()) + '\n'
-          + '\ud83d\udcce *Addresses:* ' + items.length + '\n\n'
+          + '\ud83d\udcce *Addresses:* ' + items.length + (noAnswer ? ' \\(' + noAnswer + ' without an answer, not in the total\\)' : '') + '\n\n'
           + '*Allocation:*\n'
           + lines.join('\n') + FOOTER,
           { parse_mode: 'MarkdownV2' }, 'portfolio'
@@ -964,21 +850,21 @@ function registerCommands(b: Bot): void {
     }
 
     // Fallback: treat as single-address analysis (backward compat)
-    const addr = sub;
+    const addr = parts[0]; // not `sub`: in small letters an old address (1..., 3...) is another one
     if (looksLikeBtcAddress(addr)) {
       try {
         const data = await api('/api/v1/intelligence/portfolio/' + encodeURIComponent(addr));
         const d = data.data || {};
-        const assets = (d.assets || []).slice(0, 5).map((a: any) =>
-          '  ' + esc(a.name || a.symbol || '?') + ': $' + esc((a.valueUsd || 0).toLocaleString())
-        );
+        // The fields that the API has. It asked for others, so every address showed $0 and 0 BTC (2026-12-24)
+        if (typeof d.totalBalance?.btc !== 'number') throw new Error('no balance');
+        const ages = (d.ageDistribution || []).filter((a: any) => a.count > 0).map((a: any) => '  ' + esc(a.label) + ': ' + esc(String(a.percentOfValue)) + '% \\(' + a.count + '\\)');
         await replySafe(ctx, 
           '\ud83d\udcca *Portfolio*\n\n'
           + '`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + '`\n\n'
-          + '\ud83d\udcb0 Total: $' + esc((d.totalValueUsd || 0).toLocaleString()) + '\n'
-          + '\ud83d\udcc4 BTC: ' + esc(d.totalBtc || '0') + '\n\n'
-          + '*Assets:*\n'
-          + (assets.length ? assets.join('\n') : '\u2014') + FOOTER,
+          + '\ud83d\udcb0 ' + esc(String(d.totalBalance.btc)) + ' BTC \\($' + esc(Math.round(d.totalBalance.usd).toLocaleString('en-US')) + '\\)\n'
+          + '\ud83d\udcc4 Coins \\(unspent outputs\\): ' + (d.utxoCount ?? 0) + '\n\n'
+          + '*Age of the coins:*\n'
+          + (ages.length ? ages.join('\n') : '\u2014') + FOOTER,
           { parse_mode: 'MarkdownV2' }, 'portfolio'
         );
       } catch (err) {
@@ -993,6 +879,7 @@ function registerCommands(b: Bot): void {
   // ---- ON-CHAIN METRICS ----
 
   b.command('mvrv', async (ctx) => {
+    if (!OFFERED.market) return replySafe(ctx, 'Market signals are not offered.');
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
@@ -1016,6 +903,7 @@ function registerCommands(b: Bot): void {
   });
 
   b.command('sopr', async (ctx) => {
+    if (!OFFERED.market) return replySafe(ctx, 'Market signals are not offered.');
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
@@ -1040,6 +928,7 @@ function registerCommands(b: Bot): void {
   });
 
   b.command('nupl', async (ctx) => {
+    if (!OFFERED.market) return replySafe(ctx, 'Market signals are not offered.');
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
@@ -1070,20 +959,12 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     const addr = ctx.match?.trim();
-    if (!addr || !/^0x[a-fA-F0-9]{40}$/.test(addr)) {
-      return replySafe(ctx, 'Usage: /eth_addr <0x... address>');
-    }
+    if (!addr || !/^0x[a-fA-F0-9]{40}$/.test(addr)) return replySafe(ctx, 'Usage: /eth_addr <0x... address>');
     try {
-      const data = await api('/api/v1/eth/address/' + encodeURIComponent(addr));
-      const d = data.data || data.balance || {};
-      await replySafe(ctx, 
-        '\u26a1 *ETH Address*\n\n'
-        + '`' + esc(addr.slice(0, 10)) + '\\.\\.\\.' + esc(addr.slice(-8)) + '`\n\n'
-        + '\ud83d\udcb0 Balance: ' + esc(d.balance || d.eth || '0') + ' ETH\n'
-        + '\ud83d\udcb5 USD: \\$' + esc(d.usd || '0') + '\n'
-        + '\ud83d\udcca Transactions: ' + (d.txCount || d.nonce || 0) + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'eth_addr'
-      );
+      const d = (await api('/api/v1/eth/address/' + encodeURIComponent(addr))).data;
+      await replySafe(ctx, '*ETH address*\n\n`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + esc(addr.slice(-6)) + '`\n\n' + [
+        'Balance: ' + show(d.balance?.eth) + ' ETH', 'Transactions sent: ' + show(d.transactionCount), d.isContract ? 'This is a contract\\.' : '',
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'eth_addr');
     } catch (err) {
       console.error('[Telegram] /eth_addr failed:', err);
       await replySafe(ctx, '\u274c ETH address lookup failed');
@@ -1095,20 +976,12 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     const addr = ctx.match?.trim();
-    if (!addr || addr.length < 32 || addr.length > 44) {
-      return replySafe(ctx, 'Usage: /sol_addr <Solana address>');
-    }
+    if (!addr || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) return replySafe(ctx, 'Usage: /sol_addr <Solana address>');
     try {
-      const data = await api('/api/v1/sol/address/' + encodeURIComponent(addr));
-      const d = data.data || {};
-      await replySafe(ctx, 
-        '\u26a1 *SOL Address*\n\n'
-        + '`' + esc(addr.slice(0, 8)) + '\\.\\.\\.' + esc(addr.slice(-8)) + '`\n\n'
-        + '\ud83d\udcb0 SOL: ' + esc(d.sol || d.balance || '0') + '\n'
-        + '\ud83d\udcb5 USD: \\$' + esc(d.usd || '0') + '\n'
-        + '\ud83d\udcca Transactions: ' + (d.txCount || 0) + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'sol_addr'
-      );
+      const d = (await api('/api/v1/sol/address/' + encodeURIComponent(addr))).data;
+      await replySafe(ctx, '*SOL address*\n\n`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + esc(addr.slice(-6)) + '`\n\n' + [
+        'Balance: ' + show(d.balance?.sol) + ' SOL', 'Token accounts: ' + (d.tokenAccounts ? show(d.tokenAccounts.length) + (d.tokenAccounts.length === 10 ? ' or more' : '') : 'no answer'),
+      ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'sol_addr');
     } catch (err) {
       console.error('[Telegram] /sol_addr failed:', err);
       await replySafe(ctx, '\u274c SOL address lookup failed');
@@ -1116,6 +989,7 @@ function registerCommands(b: Bot): void {
   });
 
   b.command('staking', async (ctx) => {
+    if (!OFFERED.staking) return replySafe(ctx, 'Staking is not offered.');
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
@@ -1141,25 +1015,13 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
     const addr = ctx.match?.trim();
-    if (!addr || !looksLikeBtcAddress(addr)) {
-      return replySafe(ctx, 'Usage: /threat <bitcoin_address>');
-    }
+    if (!addr || !looksLikeBtcAddress(addr)) return replySafe(ctx, 'Usage: /threat <bitcoin_address>');
     try {
-      const data = await api('/api/v1/security/threat/' + encodeURIComponent(addr));
-      const d = data.data || {};
-      const level = d.threatLevel || d.level || 'unknown';
-      const emoji = level === 'low' ? '\ud83d\udfe2' : level === 'medium' ? '\ud83d\udfe1' : level === 'high' ? '\ud83d\udd34' : '\ud83d\udfe0';
-      await replySafe(ctx, 
-        emoji + ' *Security Threat*\n\n'
-        + '`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + '`\n\n'
-        + 'Level: ' + esc(String(level).toUpperCase()) + '\n'
-        + (d.indicators ? 'Indicators: ' + esc(d.indicators) + '\n' : '')
-        + (d.recommendation ? '\n' + esc(d.recommendation) : '') + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'threat'
-      );
+      const d = (await api('/api/v1/intelligence/patterns/' + encodeURIComponent(addr))).data;
+      await replySafe(ctx, '*What 8 plain rules see*\n\n`' + esc(addr.slice(0, 12)) + '\\.\\.\\.' + esc(addr.slice(-6)) + '`\n\n' + [...d.seen.map((s: { text: string; tip?: string }) => '\u2022 ' + esc(s.text) + (s.tip ? ' ' + esc(s.tip) : '')), '', '_' + esc(d.message) + '_'].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'threat');
     } catch (err) {
       console.error('[Telegram] /threat failed:', err);
-      await replySafe(ctx, '\u274c Threat analysis failed');
+      await replySafe(ctx, '\u274c The source did not answer');
     }
   });
 
@@ -1200,7 +1062,7 @@ function registerCommands(b: Bot): void {
         + '\ud83d\udcca Median Priority: ' + esc(pf.median || '\u2014') + '\n'
         + '\ud83d\udcc8 P75 Priority: ' + esc(pf.p75 || '\u2014') + '\n'
         + '\ud83c\udfaf Base Fee: ' + esc(d.baseFee || '\u2014') + '\n'
-        + '\ud83d\ude80 TPS: ' + (d.tps || '\u2014') + '\n'
+        + '\ud83d\ude80 TPS: ' + show(d.tps) + '\n'
         + '\ud83d\udce6 Slot: ' + (d.slot || '\u2014') + FOOTER,
         { parse_mode: 'MarkdownV2' }, 'sol_fees'
       );
@@ -1221,12 +1083,11 @@ function registerCommands(b: Bot): void {
     await replySafe(ctx, 
       '\u2b50 *BTCFi \u2014 Everything is Free\\!*\n\n'
       + 'All features are available to everyone:\n\n'
-      + '\u2022 Unlimited commands\n'
+      + '\u2022 All commands of the bot\n'
       + '\u2022 Portfolio tracking \\(50 addresses\\)\n'
-      + '\u2022 Daily BTC digest\n'
-      + '\u2022 20 advanced alerts\n'
-      + '\u2022 Whale channel alerts\n\n'
-      + '_Direct API access \\(developers/AI agents\) is paid via micropayments\\._'
+      + '\u2022 Balance alerts for 5 addresses\n'
+      + '\u2022 The channel with large transactions\n\n'
+      + '_For the API you need a key: aiindigo\\.com/contact_'
       + FOOTER,
       { parse_mode: 'MarkdownV2' }, 'premium'
     );
@@ -1238,54 +1099,14 @@ function registerCommands(b: Bot): void {
     if (!await checkCommandRateLimit(ctx.from?.id || 0)) {
       return replySafe(ctx, '\u23f0 Rate limit exceeded. Try again in a minute.');
     }
-    const userId = ctx.from?.id || 0;
-    
-    const sub = (ctx.match?.trim() || '').toLowerCase();
-
-    // /digest enable or /digest disable
-    if (sub === 'enable' || sub === 'disable') {
-      const enabled = sub === 'enable';
-      await setDigestEnabled(userId, enabled);
-      return replySafe(ctx, 
-        (enabled ? '\u2705' : '\u274c') + ' Daily digest ' + (enabled ? 'enabled' : 'disabled')
-        + ' \\(9am UTC\\)' + PLAIN_FOOTER
-      );
-    }
-
-    // /digest — fetch digest data for everyone
-    try {
-      const [whaleData, priceData, feeData] = await Promise.all([
-        api('/api/v1/intelligence/whales').catch(() => null),
-        api('/api/v1/price').catch(() => null),
-        api('/api/v1/fees').catch(() => null),
-      ]);
-
-      const whales = whaleData?.data?.transactions || [];
-      const whaleCount = whales.length;
-      const price = priceData?.data?.btc || priceData?.price || {};
-      const btcUsd = Math.round(price.usd || price.btcUsd || 0).toLocaleString();
-      const fees = feeData?.fees?.recommended || {};
-      const enabled = await isDigestEnabled(userId);
-
-      await replySafe(ctx, 
-        '\ud83d\udcca *24h BTC Digest*\n\n'
-        + '\ud83d\udc0b Whale transactions: ' + whaleCount + '\n'
-        + '\ud83d\udcb5 BTC/USD: $' + esc(btcUsd) + '\n'
-        + '\u26fd Fast fee: ' + esc(fees.fastestFee || '\u2014') + ' sat/vB\n'
-        + '\u23f1 Medium fee: ' + esc(fees.halfHourFee || '\u2014') + ' sat/vB\n\n'
-        + '*Recent Whales:*\n'
-        + whales.slice(0, 3).map((w: any) =>
-          '  \u2022 ' + esc(w.totalValueBtc || '?') + ' BTC \u2014 `' + esc((w.txid || '').slice(0, 10)) + '\\.\\.\\.`'
-        ).join('\n') + '\n\n'
-        + 'Scheduled digest: ' + (enabled ? '\u2705 ON' : '\u274c OFF') + '\n'
-        + '_Use /digest enable to schedule daily at 9am UTC_'
-        + FOOTER,
-        { parse_mode: 'MarkdownV2' }, 'digest'
-      );
-    } catch (err) {
-      console.error('[Telegram] /digest failed:', err);
-      await replySafe(ctx, '\u274c Failed to fetch digest data');
-    }
+    if (/^(enable|on)$/i.test(ctx.match?.trim() || '')) return replySafe(ctx, 'A daily message is not running, nothing would be sent. /digest shows the numbers of this moment.');
+    if (/^(disable|off)$/i.test(ctx.match?.trim() || '')) { await setDigestEnabled(ctx.from?.id || 0, false); return replySafe(ctx, 'Off. A daily message is not running anyway.'); }
+    const [whales, price, fees] = await Promise.all(['/api/v1/intelligence/whales', '/api/v1/price', '/api/v1/fees'].map((p) => api(p).catch(() => null)));
+    const list: { totalValueBtc: string; txid: string }[] | undefined = whales?.data?.transactions;
+    await replySafe(ctx, '*Right now*\n\n' + [
+      'BTC: $' + show(price?.data?.btc?.usd), 'Fast fee: ' + show(fees?.fees?.recommended?.fastestFee) + ' sat/vB', 'Medium fee: ' + show(fees?.fees?.recommended?.halfHourFee) + ' sat/vB',
+      '', '*Large transactions seen now:* ' + show(list?.length), ...(list ?? []).slice(0, 3).map((w) => show(w.totalValueBtc) + ' BTC, ' + esc(w.txid.slice(0, 10)) + '\\.\\.\\.'),
+    ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'digest');
   });
 
   // ---- WATCHLIST COMMANDS (MP5 Phase 5) ----
@@ -1378,15 +1199,7 @@ function registerCommands(b: Bot): void {
     if (parts[0] === 'list') {
       const alerts = await getAlertList(userId);
       if (!alerts.length) {
-        return replySafe(ctx, 
-          '\ud83d\udce1 *No active alerts*\n\n'
-          + 'Create alerts with:\n'
-          + '/alerts whale <min\\_btc\\>\n'
-          + '/alerts price <above\\|below\\> <price\\>\n'
-          + '/alerts fee <above\\> <sat\\_vb\\>'
-          + FOOTER,
-          { parse_mode: 'MarkdownV2' }, 'alerts'
-        );
+        return replySafe(ctx, 'No saved rules. Alerts for price, fees and large transactions are not running.');
       }
       const lines = alerts.map((a) => {
         let desc = '';
@@ -1396,10 +1209,8 @@ function registerCommands(b: Bot): void {
         return '`' + esc(a.id) + '` \u2014 ' + esc(desc);
       });
       
-      const max = MAX_ALERTS;
       return replySafe(ctx, 
-        '\ud83d\udce1 *Your Alerts* \\( ' + alerts.length + '/' + max + ' \\\)\n\n'
-        + lines.join('\n') + FOOTER,
+        '*Rules that you saved*\n\n' + lines.join('\n') + '\n\nThey are not running, nothing is sent\\.' + FOOTER,
         { parse_mode: 'MarkdownV2' }, 'alerts'
       );
     }
@@ -1414,58 +1225,14 @@ function registerCommands(b: Bot): void {
       return replySafe(ctx, (result.ok ? '\u2705 ' : '\u274c ') + result.message + PLAIN_FOOTER);
     }
 
-    // /alerts whale <min_btc>
-    if (parts[0] === 'whale') {
-      const minBtc = parts[1];
-      if (!minBtc || isNaN(parseFloat(minBtc))) {
-        return replySafe(ctx, 'Usage: /alerts whale <min_btc>\nExample: /alerts whale 100');
-      }
-      const result = await addAlert(userId, 'whale', minBtc);
-      return replySafe(ctx, (result.ok ? '\u2705 ' : '\u274c ') + result.message + PLAIN_FOOTER);
-    }
-
-    // /alerts price <above|below> <price>
-    if (parts[0] === 'price') {
-      const direction = parts[1];
-      const price = parts[2];
-      if (!direction || !price || (direction !== 'above' && direction !== 'below')) {
-        return replySafe(ctx, 'Usage: /alerts price <above|below> <price>\nExample: /alerts price above 100000');
-      }
-      const result = await addAlert(userId, 'price', direction + ' ' + price);
-      return replySafe(ctx, (result.ok ? '\u2705 ' : '\u274c ') + result.message + PLAIN_FOOTER);
-    }
-
-    // /alerts fee <above> <sat_vb>
-    if (parts[0] === 'fee') {
-      const direction = parts[1];
-      const satVb = parts[2];
-      if (!direction || !satVb || direction !== 'above') {
-        return replySafe(ctx, 'Usage: /alerts fee <above> <sat_vb>\nExample: /alerts fee above 50');
-      }
-      const result = await addAlert(userId, 'fee', satVb + ' sat/vB');
-      return replySafe(ctx, (result.ok ? '\u2705 ' : '\u274c ') + result.message + PLAIN_FOOTER);
-    }
+    // 2026-12-24: these rules were saved with "Alert created", and nothing ever read them
+    if (['whale', 'price', 'fee'].includes(parts[0])) return replySafe(ctx, 'Alerts for price, fees and large transactions are not running, nothing would be sent. What works: /watch <address> tells you when its balance changes.');
 
     // Default: show help
-    
-    const max = MAX_ALERTS;
-    const alerts = await getAlertList(userId);
-    await replySafe(ctx, 
-      '\ud83d\udce1 *Advanced Alerts*\n\n'
-      + 'Active: ' + alerts.length + '/' + max + '\n\n'
-      + '*Create:*\n'
-      + '/alerts whale <min\\_btc\\> \u2014 Whale tx threshold\n'
-      + '/alerts price <above\\|below\\> <usd\\> \u2014 Price crossing\n'
-      + '/alerts fee <above\\> <sat\\_vb\\> \u2014 Fee spike\n\n'
-      + '*Manage:*\n'
-      + '/alerts list \u2014 Show active alerts\n'
-      + '/alerts remove <id\\> \u2014 Remove alert\n\n'
-      + '*Legacy:*\n'
-      + '/alerts on \u2014 Enable watch alerts\n'
-      + '/alerts off \u2014 Disable watch alerts'
-      + FOOTER,
-      { parse_mode: 'MarkdownV2' }, 'alerts'
-    );
+    await replySafe(ctx, [
+      '*Alerts*', '', '/watch <address\\> tells you when its balance changes \\(looked at every 10 minutes\\)', '/alerts on', '/alerts off', '',
+      'Alerts for price, fees and large transactions are not running\\.', '/alerts list shows rules that you saved earlier, /alerts remove <id\\> takes one out\\.',
+    ].join('\n') + FOOTER, { parse_mode: 'MarkdownV2' }, 'alerts');
   });
 
   // ---- CALLBACK QUERY HANDLERS ----
@@ -1525,12 +1292,12 @@ function registerCommands(b: Bot): void {
       await ctx.answerInlineQuery([{
         type: 'article',
         id: 'addr-' + query.slice(0, 8),
-        title: (bal.btc || '0') + ' BTC',
-        description: query.slice(0, 20) + '... \u2014 $' + (bal.usd || '0'),
+        title: (bal.btc || '\u2014') + ' BTC',
+        description: query.slice(0, 20) + '... \u2014 $' + (bal.usd || '\u2014'),
         input_message_content: {
           message_text: '\u20bf ' + query
-            + '\nBalance: ' + (bal.btc || '0') + ' BTC ($' + (bal.usd || '0') + ')'
-            + '\nTxs: ' + (data.stats?.txCount || 0)
+            + '\nBalance: ' + (bal.btc || '\u2014') + ' BTC ($' + (bal.usd || '\u2014') + ')'
+            + '\nTxs: ' + (data.stats?.txCount ?? '\u2014')
             + '\n\n\ud83d\udca1 btcfi.aiindigo.com | aiindigo.com | futuretoolsai.com | openclawterrace.com',
         },
       }]);

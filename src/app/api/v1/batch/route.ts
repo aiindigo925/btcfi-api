@@ -1,227 +1,52 @@
 /**
- * Batch Query Endpoint — POST /api/v1/batch
- *
- * Run multiple balance lookups, risk analyses, and entity lookups
- * in parallel with a single request. Max 50 items per category.
- *
- * Pricing: $0.01 per address lookup, $0.02 per risk analysis, $0.05 per entity lookup.
- * Payment is enforced at middleware level; per-item cost is informational.
+ * POST /api/v1/batch: many addresses in one call.
+ * { "addresses": [...] } balances, { "activity": [...] } counts of transactions and outputs. At most 50 of each; each item counts as one call.
+ * 2026-12-24: "risk" and "entity" are not offered any more.
  */
-
+import { paymentsOn } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAddressInfo, getBtcPrice } from '@/lib/bitcoin';
-import { getAddressRisk } from '@/lib/intelligence';
-import { getEntityLabel } from '@/lib/entities';
+import { getAddressActivity } from '@/lib/intelligence';
 import { isValidBitcoinAddress } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
 const MAX_ITEMS = 50;
+const no = (error: string, code: string) => NextResponse.json({ success: false, error, code }, { status: 400 });
 
-interface BatchAddressResult {
-  input: string;
-  result: {
-    address: string;
-    balance: {
-      confirmed: { sats: number; btc: string; usd: string };
-      pending: { sats: number; btc: string; usd: string };
-    };
-    stats: { txCount: number; fundedTxos: number; spentTxos: number };
-  };
-}
+async function post(request: NextRequest) {
+  let body: Record<string, unknown>;
+  try { body = await request.json(); } catch { return no('Invalid JSON body', 'INVALID_BODY'); }
+  if (!body || typeof body !== 'object') return no('Invalid JSON body', 'INVALID_BODY');
+  if (body.risk !== undefined || body.entity !== undefined) return no('Risk scores and names of address owners are not offered. Use "addresses" for balances and "activity" for counts.', 'NOT_OFFERED');
+  const { addresses = [], activity = [] } = body as { addresses?: unknown; activity?: unknown };
+  if (!Array.isArray(addresses) || !Array.isArray(activity)) return no('addresses and activity must be lists', 'INVALID_INPUT');
+  if (!addresses.length && !activity.length) return no('Give at least one address in "addresses" or "activity"', 'EMPTY_REQUEST');
+  if (addresses.length > MAX_ITEMS || activity.length > MAX_ITEMS) return no(`At most ${MAX_ITEMS} in each list`, 'TOO_MANY_ITEMS');
+  const bad = [...addresses, ...activity].find((a) => typeof a !== 'string' || !isValidBitcoinAddress(a));
+  if (bad !== undefined) return no(`Invalid Bitcoin address: ${String(bad).slice(0, 100)}`, 'INVALID_ADDRESS');
 
-interface BatchRiskResult {
-  input: string;
-  result: {
-    address: string;
-    riskScore: number;
-    riskGrade: string;
-    factors: { name: string; score: number; weight: number; detail: string }[];
-    patterns: string[];
-    summary: string;
-  };
-}
-
-interface BatchEntityResult {
-  input: string;
-  result: {
-    address: string;
-    entity: string;
-    type: string;
-    confidence: number;
-  };
-}
-
-type BatchResult = BatchAddressResult | BatchRiskResult | BatchEntityResult;
-
-interface BatchError {
-  input: string;
-  error: string;
-}
-
-export async function POST(request: NextRequest) {
-  let body: { addresses?: string[]; risk?: string[]; entity?: string[] };
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { success: false, error: 'Invalid JSON body', code: 'INVALID_BODY' },
-      { status: 400 }
-    );
-  }
-
-  const addresses = body.addresses ?? [];
-  const risk = body.risk ?? [];
-  const entity = body.entity ?? [];
-
-  // Must have at least one non-empty array
-  if (addresses.length === 0 && risk.length === 0 && entity.length === 0) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: 'At least one of addresses, risk, or entity arrays must be non-empty',
-        code: 'EMPTY_REQUEST',
-      },
-      { status: 400 }
-    );
-  }
-
-  // Enforce max items per category
-  if (addresses.length > MAX_ITEMS) {
-    return NextResponse.json(
-      { success: false, error: `addresses array exceeds max of ${MAX_ITEMS}`, code: 'TOO_MANY_ITEMS' },
-      { status: 400 }
-    );
-  }
-  if (risk.length > MAX_ITEMS) {
-    return NextResponse.json(
-      { success: false, error: `risk array exceeds max of ${MAX_ITEMS}`, code: 'TOO_MANY_ITEMS' },
-      { status: 400 }
-    );
-  }
-  if (entity.length > MAX_ITEMS) {
-    return NextResponse.json(
-      { success: false, error: `entity array exceeds max of ${MAX_ITEMS}`, code: 'TOO_MANY_ITEMS' },
-      { status: 400 }
-    );
-  }
-
-  // Validate all addresses are valid Bitcoin addresses
-  const allAddresses = [...new Set([...addresses, ...risk, ...entity])];
-  for (const addr of allAddresses) {
-    if (typeof addr !== 'string' || addr.trim().length === 0) {
-      return NextResponse.json(
-        { success: false, error: `Invalid entry: empty or non-string value`, code: 'INVALID_INPUT' },
-        { status: 400 }
-      );
-    }
-    if (!isValidBitcoinAddress(addr)) {
-      return NextResponse.json(
-        { success: false, error: `Invalid Bitcoin address: ${addr}`, code: 'INVALID_ADDRESS' },
-        { status: 400 }
-      );
-    }
-  }
-
-  // Process all items in parallel
-  const results: BatchResult[] = [];
-  const errors: BatchError[] = [];
-
-  // Price lookup is shared across address and risk queries
-  let priceData = { USD: 0, EUR: 0 };
-  try {
-    priceData = await getBtcPrice();
-  } catch {
-    // Continue with zero price — balance USD values will be 0
-  }
-
-  const settled = await Promise.allSettled([
-    // Address balance lookups
-    ...addresses.map(async (addr): Promise<BatchAddressResult> => {
-      const info = await getAddressInfo(addr);
-      const balanceSats = info.chain_stats.funded_txo_sum - info.chain_stats.spent_txo_sum;
-      const pendingSats = info.mempool_stats.funded_txo_sum - info.mempool_stats.spent_txo_sum;
+  const usd = addresses.length ? await getBtcPrice().then((p) => p.USD).catch(() => null) : null; // no price: null, not 0 dollars
+  const money = (sats: number) => ({ sats, btc: (sats / 1e8).toFixed(8), usd: usd === null ? null : (sats / 1e8 * usd).toFixed(2) });
+  const work: [kind: string, input: string, run: () => Promise<unknown>][] = [
+    ...addresses.map((a: string): [string, string, () => Promise<unknown>] => ['balance', a, async () => {
+      const { chain_stats: c, mempool_stats: m } = await getAddressInfo(a);
       return {
-        input: addr,
-        result: {
-          address: addr,
-          balance: {
-            confirmed: {
-              sats: balanceSats,
-              btc: (balanceSats / 1e8).toFixed(8),
-              usd: (balanceSats / 1e8 * priceData.USD).toFixed(2),
-            },
-            pending: {
-              sats: pendingSats,
-              btc: (pendingSats / 1e8).toFixed(8),
-              usd: (pendingSats / 1e8 * priceData.USD).toFixed(2),
-            },
-          },
-          stats: {
-            txCount: info.chain_stats.tx_count,
-            fundedTxos: info.chain_stats.funded_txo_count,
-            spentTxos: info.chain_stats.spent_txo_count,
-          },
-        },
+        address: a, balance: { confirmed: money(c.funded_txo_sum - c.spent_txo_sum), pending: money(m.funded_txo_sum - m.spent_txo_sum) },
+        stats: { txCount: c.tx_count, fundedTxos: c.funded_txo_count, spentTxos: c.spent_txo_count },
       };
-    }),
-
-    // Risk analysis lookups
-    ...risk.map(async (addr): Promise<BatchRiskResult> => {
-      const riskData = await getAddressRisk(addr);
-      return { input: addr, result: riskData };
-    }),
-
-    // Entity lookups
-    ...entity.map(async (addr): Promise<BatchEntityResult> => {
-      const entityData = getEntityLabel(addr);
-      return {
-        input: addr,
-        result: entityData ?? {
-          address: addr,
-          entity: 'Unknown',
-          type: 'unknown',
-          confidence: 0,
-        },
-      };
-    }),
-  ]);
-
-  for (let i = 0; i < settled.length; i++) {
-    const outcome = settled[i];
-    // Determine the input value for this result
-    let inputVal = '';
-    if (i < addresses.length) {
-      inputVal = addresses[i];
-    } else if (i < addresses.length + risk.length) {
-      inputVal = risk[i - addresses.length];
-    } else {
-      inputVal = entity[i - addresses.length - risk.length];
-    }
-
-    if (outcome.status === 'fulfilled') {
-      results.push(outcome.value);
-    } else {
-      errors.push({
-        input: inputVal,
-        error: outcome.reason?.message || 'Unknown error',
-      });
-    }
-  }
+    }]),
+    ...activity.map((a: string): [string, string, () => Promise<unknown>] => ['activity', a, () => getAddressActivity(a)]),
+  ];
+  const done = await Promise.allSettled(work.map(([, , run]) => run()));
+  const results = done.flatMap((d, i) => (d.status === 'fulfilled' ? [{ kind: work[i][0], input: work[i][1], result: d.value }] : []));
+  const errors = done.flatMap((d, i) => (d.status === 'rejected' ? [{ kind: work[i][0], input: work[i][1], error: 'The source did not answer' }] : []));
 
   return NextResponse.json({
-    success: true,
-    results,
-    errors,
-    meta: {
-      totalItems: addresses.length + risk.length + entity.length,
-      successful: results.length,
-      failed: errors.length,
-      pricing: {
-        addresses: '$0.01 each',
-        risk: '$0.02 each',
-        entity: '$0.05 each',
-      },
-    },
+    success: true, results, errors,
+    meta: { totalItems: work.length, successful: results.length, failed: errors.length, ...(paymentsOn() ? { pricing: { addresses: '$0.01 each', activity: '$0.02 each' } } : {}) },
   });
 }
+
+export const POST = locked('/api/v1/batch', post);

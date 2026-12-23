@@ -1,6 +1,7 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSolvYield } from '@/lib/solv';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const yieldData = await getSolvYield();
 
@@ -23,3 +24,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/solv/yield', get);

@@ -5,6 +5,7 @@
  * Checks all upstream services and logs failures.
  */
 
+import { isCron } from '@/lib/require-key';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -28,7 +29,7 @@ export async function GET(request: Request) {
 
   if (CRON_SECRET) {
     const auth = request.headers.get('authorization');
-    if (auth !== `Bearer ${CRON_SECRET}`) {
+    if (!isCron(request)) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
   }

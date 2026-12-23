@@ -141,7 +141,7 @@ export async function getMempoolRecent(): Promise<any[]> {
     if (res.ok) return res.json();
   } catch { /* both failed */ }
 
-  return []; // graceful degradation — caller handles empty array
+  throw new Error('Failed to fetch recent transactions'); // was an empty list, which looks like "nothing there"
 }
 
 // ============ FEES ============
@@ -239,6 +239,20 @@ export async function getLatestBlocks(limit: number = 10): Promise<Block[]> {
   if (!res.ok) throw new Error('Failed to fetch blocks');
   const blocks: Block[] = await res.json();
   return blocks.slice(0, limit);
+}
+
+/** Seconds between blocks, over the blocks given; null when it cannot be known. */
+export const averageInterval = (blocks: { timestamp: number }[]): number | null => {
+  const s = blocks.length > 1 ? Math.round((blocks[0].timestamp - blocks[blocks.length - 1].timestamp) / (blocks.length - 1)) : 0;
+  return s > 0 ? s : null;
+};
+
+/** Expected change of the difficulty in percent, as mempool.space reckons it for the running period; null when it does not say. */
+export async function getDifficultyAdjustment(): Promise<number | null> {
+  try {
+    const n = (await fetchBitcoinData('/v1/difficulty-adjustment'))?.difficultyChange;
+    return typeof n === 'number' && Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  } catch { return null; }
 }
 
 // ============ GENERIC FETCH ============

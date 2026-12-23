@@ -2,7 +2,7 @@
   "x402": {
     "version": "2.0",
     "provider": "BTCFi API by AI Indigo",
-    "description": "Bitcoin data, BTCFi intelligence, security, ZK proofs & real-time streams for AI agents via x402 micropayments",
+    "description": "Bitcoin data, analysis and live streams for AI agents, paid by x402",
     "website": "https://btcfi.aiindigo.com",
     "contact": "ai@aiindigo.com",
     "networks": [
@@ -12,14 +12,6 @@
         "assetAddress": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
         "facilitator": "coinbase",
         "payTo": "0xA6Bba2453673196ae22fb249C7eA9FA118a87150"
-      },
-      {
-        "network": "solana",
-        "asset": "USDC",
-        "assetAddress": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-        "facilitator": "nlx402",
-        "facilitatorUrl": "https://thrt.ai/nlx402",
-        "payTo": "8f2LTSW8ffDHE1UgkkUjJXpuXpvSq8gGXtWVrGX2uRqQ"
       }
     ],
     "endpoints": [
@@ -128,100 +120,12 @@
         "description": "Whale transaction detection in mempool"
       },
       {
-        "path": "/api/v1/intelligence/risk/{addr}",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "intelligence",
-        "description": "Address risk scoring and pattern analysis"
-      },
-      {
         "path": "/api/v1/intelligence/network",
         "method": "GET",
         "price": "0.02",
         "currency": "USDC",
         "category": "intelligence",
         "description": "Network health metrics and congestion analysis"
-      },
-      {
-        "path": "/api/v1/security/threat/{addr}",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "security",
-        "description": "YARA-pattern threat analysis for Bitcoin addresses"
-      },
-      {
-        "path": "/api/v1/staking/status",
-        "method": "GET",
-        "price": "0.00",
-        "currency": "USDC",
-        "category": "staking",
-        "description": "Check staking tier and rate limit status"
-      },
-      {
-        "path": "/api/v1/solv/reserves",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "btcfi",
-        "description": "SolvBTC reserves across chains, backing ratio, TVL"
-      },
-      {
-        "path": "/api/v1/solv/yield",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "btcfi",
-        "description": "xSolvBTC APY, yield strategies, comparisons"
-      },
-      {
-        "path": "/api/v1/solv/liquidity",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "btcfi",
-        "description": "Cross-chain SolvBTC liquidity distribution"
-      },
-      {
-        "path": "/api/v1/solv/risk",
-        "method": "GET",
-        "price": "0.02",
-        "currency": "USDC",
-        "category": "btcfi",
-        "description": "Multi-factor Solv Protocol risk assessment"
-      },
-      {
-        "path": "/api/v1/zk/balance-proof",
-        "method": "POST",
-        "price": "0.03",
-        "currency": "USDC",
-        "category": "zk",
-        "description": "ZK proof: address balance >= threshold (Groth16)"
-      },
-      {
-        "path": "/api/v1/zk/age-proof",
-        "method": "POST",
-        "price": "0.03",
-        "currency": "USDC",
-        "category": "zk",
-        "description": "ZK proof: UTXO age >= N blocks"
-      },
-      {
-        "path": "/api/v1/zk/membership",
-        "method": "POST",
-        "price": "0.03",
-        "currency": "USDC",
-        "category": "zk",
-        "description": "ZK proof: address belongs to set"
-      },
-      {
-        "path": "/api/v1/zk/verify",
-        "method": "POST",
-        "price": "0.01",
-        "currency": "USDC",
-        "category": "zk",
-        "description": "Verify any BTCFi ZK proof"
       },
       {
         "path": "/api/v1/stream",
@@ -241,15 +145,11 @@
       }
     ],
     "mcp": {
-      "package": "@aiindigo/btcfi-mcp",
-      "registry": "npm",
-      "tools": 27,
-      "transport": "stdio"
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "tools": 25,
+      "transport": "streamable-http"
     },
     "security": {
-      "walletAuth": true,
-      "encryptedResponses": true,
-      "yaraThreatAnalysis": true,
       "replayProtection": true,
       "rateLimiting": true
     }

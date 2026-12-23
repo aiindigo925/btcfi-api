@@ -10,19 +10,14 @@ operator_url: https://aiindigo.com
 usage: conditional
 purposes: [research, commercial, agent-automation, analytics]
 attribution: optional
-receipts: optional
 
 rate_limit: 100/minute
-rate_limit_signed: 500/minute
 
-price: 0.01
-currency: USD
-payment_methods: [x402]
-payment_networks: [base, solana]
-payment_endpoint: https://btcfi.aiindigo.com/api/v1
+access: API key in the header X-API-Key, a few reads are free
+get_key: https://aiindigo.com/contact
 
-data_source: mempool.space, Solv Protocol, on-chain analysis
-data_freshness: real-time (mempool), 10s cache (blocks), 60s cache (price)
+data_source: mempool.space, on-chain analysis
+data_freshness: read live, some answers are kept for up to 10 minutes
 data_license: open data (Bitcoin blockchain is public)
 
 prohibited_uses: [surveillance, sanctions-evasion, money-laundering]

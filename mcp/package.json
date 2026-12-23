@@ -2,7 +2,7 @@
   "name": "@aiindigo/btcfi-mcp",
   "version": "3.0.1",
   "mcpName": "io.github.aiindigo925/btcfi",
-  "description": "MCP server for BTCFi API — 27 tools for Bitcoin data, intelligence, security, Solv Protocol, and ZK proofs with x402 auto-payment",
+  "description": "Older local MCP server for the BTCFi API. Use the hosted server instead: https://btcfi.aiindigo.com/api/mcp",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
   "bin": {
@@ -21,8 +21,8 @@
     "prepublishOnly": "npm run build"
   },
   "keywords": [
-    "mcp", "model-context-protocol", "bitcoin", "btcfi", "x402",
-    "ai-agents", "claude", "openai", "solv-protocol", "zk-proofs"
+    "mcp", "model-context-protocol", "bitcoin", "btcfi",
+    "ai-agents", "claude", "openai", "solv-protocol"
   ],
   "author": "AI Indigo <ai@aiindigo.com>",
   "license": "MIT",

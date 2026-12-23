@@ -1,18 +1,18 @@
 import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
-  title: 'Is My Bitcoin Safe? — Free Address Safety Checker | BTCFi',
-  description: 'Paste any Bitcoin address and get a free threat analysis. 8 YARA-pattern checks, risk score, and actionable recommendations. No signup required.',
+  title: 'What does the chain show about a Bitcoin address? | BTCFi',
+  description: 'Paste a Bitcoin address and see what 8 plain rules find in its last transactions. Free, no signup. No score and no verdict.',
   openGraph: {
-    title: 'Is My Bitcoin Safe? — Free Address Safety Checker',
-    description: 'Free Bitcoin address safety checker. 8 YARA threat patterns, risk scoring, zero signup.',
+    title: 'What does the chain show about a Bitcoin address? | BTCFi',
+    description: 'Paste a Bitcoin address and see what 8 plain rules find in its last transactions. Free, no signup. No score and no verdict.',
     type: 'website',
     url: 'https://btcfi.aiindigo.com/safe',
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'Is My Bitcoin Safe? — Free Address Safety Checker',
-    description: 'Paste any Bitcoin address → get a free threat analysis. No signup required.',
+    title: 'What does the chain show about a Bitcoin address? | BTCFi',
+    description: 'Paste a Bitcoin address and see what 8 plain rules find in its last transactions. Free, no signup. No score and no verdict.',
   },
 };
 

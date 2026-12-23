@@ -7,6 +7,9 @@
 import { NextResponse } from 'next/server';
 import { getRedis } from '@/lib/redis';
 
+import { hit } from '@/lib/limits';
+import { requireKey } from '@/lib/require-key';
+
 export const dynamic = 'force-dynamic';
 
 interface MarketplaceListing { name: string; description: string; price: number; endpoint: string; }
@@ -15,7 +18,7 @@ export async function GET() {
   try {
     const redis = getRedis();
     const raw = await redis.lrange('marketplace:listings', 0, -1);
-    const listings = raw.map((item: string): MarketplaceListing => JSON.parse(item));
+    const listings = raw.map((item: unknown): MarketplaceListing => ((typeof item === 'string' ? JSON.parse(item) : item) as MarketplaceListing));
     return NextResponse.json({ success: true, data: listings, count: listings.length });
   } catch {
     return NextResponse.json({ success: true, data: [], count: 0, note: 'Marketplace initializing' });
@@ -23,6 +26,9 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  // 2026-12-24: anybody could write here without a key, and 1,000 entries push out everybody else's
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
   try {
     const body = await request.json();
     const { name, description, price, endpoint } = body;
@@ -31,6 +37,10 @@ export async function POST(request: Request) {
       return NextResponse.json({ success: false, error: 'name and price required' }, { status: 400 });
     }
 
+    const text = (v: unknown, max: number) => v === undefined || (typeof v === 'string' && v.length <= max);
+    if (typeof name !== 'string' || !text(name, 100) || !text(description, 1000) || !text(endpoint, 500) || (endpoint && !/^https:\/\//.test(endpoint))) {
+      return NextResponse.json({ success: false, error: 'name (100), description (1000) and endpoint (https, 500) must be texts of that length' }, { status: 400 });
+    }
     const priceNum = Number(price);
     if (isNaN(priceNum) || priceNum < 0 || priceNum > 1000000) {
       return NextResponse.json({ error: 'Invalid price' }, { status: 400 });
@@ -48,6 +58,8 @@ export async function POST(request: Request) {
     };
 
     const redis = getRedis();
+
+    if (!(await hit(`marketplace:${auth.owner}`, 10, 86400)).ok) return NextResponse.json({ success: false, error: 'At most 10 listings a day' }, { status: 429 });
 
     // Atomic append using LPUSH (no read-modify-write race condition)
     await redis.lpush('marketplace:listings', JSON.stringify(listing));

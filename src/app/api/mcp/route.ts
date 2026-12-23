@@ -1,125 +1,114 @@
 /**
- * Hosted MCP Server — Streamable HTTP Transport
- * MP5 Phase 7
+ * Hosted MCP server, Streamable HTTP, without sessions: POST /api/mcp (JSON-RPC 2.0).
  *
- * Endpoint: POST /api/mcp
- * Implements JSON-RPC 2.0 for MCP protocol over HTTP.
- * Free tier — uses internal API key bypass (same as Telegram bot).
+ * Who may do what (2026-12-24, before that strangers used all paid tools through our internal key):
+ *   without a key   the free tools only, limited for each visitor and for all visitors together;
+ *   with a key      the caller sends his own BTCFi API key, X-API-Key or Authorization: Bearer. The key is checked here, and again by
+ *                   the REST API, where the call counts on his daily limit.
  *
- * Client config:
- * {
- *   "mcpServers": {
- *     "btcfi": {
- *       "url": "https://btcfi.aiindigo.com/api/mcp",
- *       "transport": "streamable-http"
- *     }
- *   }
- * }
+ * { "mcpServers": { "btcfi": { "url": "https://btcfi.aiindigo.com/api/mcp", "headers": { "X-API-Key": "btcfi_..." } } } }
  */
-
 import { NextRequest, NextResponse } from 'next/server';
-import { TOOLS, getToolCategory, getToolPrice, callToolInternal } from '@/lib/mcp-tools';
+import { validateApiKey } from '@/lib/api-keys';
+import { clientIp } from '@/lib/client-ip';
+import { hit } from '@/lib/limits';
+import { TOOLS, callTool, inputSchema, isFreeTool, priceText, wrongArguments } from '@/lib/mcp-tools';
+import { getPriceForPath, x402Enabled } from '@/lib/x402';
 
-interface JsonRpcRequest {
-  jsonrpc: '2.0';
-  id?: string | number;
-  method: string;
-  params?: Record<string, unknown>;
-}
+export const dynamic = 'force-dynamic';
 
-function jsonRpcResponse(id: string | number | undefined, result: unknown) {
-  return { jsonrpc: '2.0', id: id ?? null, result };
-}
+const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
+const MAX_BODY = 256 * 1024;
+/** Calls without a key. All together stay below the 100 a minute that the REST API gives one address (ours). */
+const FREE = { visitorMinute: 10, visitorDay: 200, allMinute: 60, allDay: 10_000 };
+const KEYED_VISITOR_MINUTE = 60;
+const GET_KEY = 'Ask for a key at https://aiindigo.com/contact and send it in the header X-API-Key.';
 
-function jsonRpcError(id: string | number | undefined, code: number, message: string) {
-  return { jsonrpc: '2.0', id: id ?? null, error: { code, message } };
+type Id = string | number | null;
+const headers = { 'Cache-Control': 'no-store' };
+const answer = (id: Id, result: unknown) => NextResponse.json({ jsonrpc: '2.0', id, result }, { headers });
+const failure = (id: Id, code: number, message: string, status: number) => NextResponse.json({ jsonrpc: '2.0', id, error: { code, message } }, { status, headers });
+const said = (id: Id, text: string, isError: boolean) => answer(id, { content: [{ type: 'text', text }], isError });
+
+const callerKey = (h: Headers) => h.get('x-api-key')?.trim() || h.get('authorization')?.match(/^Bearer\s+(btcfi_\S+)$/i)?.[1] || null;
+
+/** Null = go on, else the text of the refusal. Throws when Redis does not answer. */
+async function overLimit(ip: string, free: boolean): Promise<string | null> {
+  if (!free) return (await hit(`mcp:keyed:${ip}`, KEYED_VISITOR_MINUTE, 60)).ok ? null : 'Too many calls. Wait a minute.';
+  if (!(await hit(`mcp:free:m:${ip}`, FREE.visitorMinute, 60)).ok) return `Without a key you have ${FREE.visitorMinute} calls a minute. Wait a minute. ${GET_KEY}`;
+  if (!(await hit(`mcp:free:d:${ip}`, FREE.visitorDay, 86_400)).ok) return `Without a key you have ${FREE.visitorDay} calls a day. ${GET_KEY}`;
+  if (!(await hit('mcp:free:m', FREE.allMinute, 60)).ok || !(await hit('mcp:free:d', FREE.allDay, 86_400)).ok) return `The free part is busy. Try again later. ${GET_KEY}`;
+  return null;
 }
 
 export async function POST(request: NextRequest) {
-  let body: JsonRpcRequest;
+  if (Number(request.headers.get('content-length') ?? 0) > MAX_BODY) return failure(null, -32600, 'Request too large', 413);
+  let body: unknown;
   try {
-    body = await request.json();
+    const raw = await request.text();
+    if (raw.length > MAX_BODY) return failure(null, -32600, 'Request too large', 413);
+    body = JSON.parse(raw);
   } catch {
-    return NextResponse.json(jsonRpcError(undefined, -32700, 'Parse error'), { status: 400 });
+    return failure(null, -32700, 'Parse error', 400);
   }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return failure(null, -32600, 'Invalid Request: one JSON-RPC message, no list', 400);
+  const { jsonrpc, method, params: p, id: rawId } = body as Record<string, unknown>;
+  const id: Id = typeof rawId === 'string' || typeof rawId === 'number' ? rawId : null;
+  if (jsonrpc !== '2.0' || typeof method !== 'string') return failure(id, -32600, 'Invalid Request', 400);
+  const params = (p && typeof p === 'object' ? p : {}) as Record<string, unknown>;
 
-  if (body.jsonrpc !== '2.0' || !body.method) {
-    return NextResponse.json(jsonRpcError(body.id, -32600, 'Invalid Request'), { status: 400 });
-  }
-
-  const { method, params, id } = body;
-
-  // MCP lifecycle methods
+  if (rawId === undefined) return new NextResponse(null, { status: 202, headers }); // a notification gets no answer
   if (method === 'initialize') {
-    return NextResponse.json(jsonRpcResponse(id, {
-      protocolVersion: '2025-03-26',
+    return answer(id, {
+      protocolVersion: VERSIONS.includes(params.protocolVersion as string) ? params.protocolVersion : VERSIONS[0],
       capabilities: { tools: {} },
-      serverInfo: {
-        name: 'btcfi',
-        version: '3.0.0',
-      },
-    }));
+      serverInfo: { name: 'btcfi', title: 'BTCFi', version: '3.1.0' },
+      instructions: `Bitcoin data. ${TOOLS.filter(isFreeTool).map((t) => t.name).join(' and ')} are free. All other tools need a BTCFi API key. ${GET_KEY}`,
+    });
   }
-
-  if (method === 'notifications/initialized') {
-    return NextResponse.json(jsonRpcResponse(id, {}));
-  }
-
-  if (method === 'ping') {
-    return NextResponse.json(jsonRpcResponse(id, {}));
-  }
-
-  // List tools
+  if (method === 'ping') return answer(id, {});
   if (method === 'tools/list') {
-    const tools = TOOLS.map(t => ({
-      name: t.name,
-      description: `[${getToolCategory(t.endpoint)}] ${t.description} Cost: ${getToolPrice(t.endpoint)}.`,
-      inputSchema: t.inputSchema,
-    }));
-    return NextResponse.json(jsonRpcResponse(id, { tools }));
+    return answer(id, {
+      tools: TOOLS.map((t) => ({
+        name: t.name, description: `${t.description} ${priceText(t)}`, inputSchema: inputSchema(t),
+        annotations: t.name === 'btcfi_broadcast_tx' ? { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true } : { readOnlyHint: true, openWorldHint: true },
+      })),
+    });
   }
+  if (method !== 'tools/call') return failure(id, -32601, 'Method not found', 404);
 
-  // Call tool
-  if (method === 'tools/call') {
-    const toolName = (params as any)?.name;
-    if (!toolName || typeof toolName !== 'string') {
-      return NextResponse.json(jsonRpcError(id, -32602, 'Invalid tool name'), { status: 400 });
-    }
-    const args = ((params as any)?.arguments || {}) as Record<string, unknown>;
-    const tool = TOOLS.find(t => t.name === toolName);
+  const tool = TOOLS.find((t) => t.name === params.name);
+  if (!tool) return failure(id, -32602, 'Unknown tool. Ask for the list with tools/list.', 200);
+  const args = (params.arguments ?? {}) as Record<string, unknown>;
+  const free = isFreeTool(tool);
+  const key = callerKey(request.headers);
 
-    if (!tool) {
-      return NextResponse.json(jsonRpcResponse(id, {
-        content: [{ type: 'text', text: `Unknown tool: ${toolName}` }],
-        isError: true,
-      }));
+  try {
+    const stop = await overLimit(clientIp(request.headers), free);
+    if (stop) return said(id, stop, true);
+    if (!free) {
+      if (!key) {
+        const pay = x402Enabled() ? ` Or pay for each call with x402 at the REST API, from $${getPriceForPath(tool.endpoint)}: https://btcfi.aiindigo.com${tool.endpoint}.` : '';
+        return said(id, `${tool.name} needs a BTCFi API key. ${GET_KEY}${pay}`, true);
+      }
+      const v = await validateApiKey(key);
+      if (!v.valid) return said(id, `Your BTCFi API key was not accepted: ${v.error}. ${GET_KEY}`, true);
     }
-
-    try {
-      const result = await callToolInternal(tool, args);
-      return NextResponse.json(jsonRpcResponse(id, {
-        content: [{ type: 'text', text: result }],
-      }));
-    } catch (error) {
-      return NextResponse.json(jsonRpcResponse(id, {
-        content: [{ type: 'text', text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}` }],
-        isError: true,
-      }));
-    }
+  } catch (err) {
+    console.error('[mcp] limits or key check:', (err as Error)?.message);
+    return said(id, 'The server cannot check your limits right now. Try again in a moment.', true);
   }
-
-  return NextResponse.json(jsonRpcError(id, -32601, `Method not found: ${method}`), { status: 404 });
+  const wrong = wrongArguments(tool, args);
+  if (wrong) return said(id, wrong, true);
+  const r = await callTool(tool, args, key);
+  return said(id, r.text, !r.ok);
 }
 
-// GET for transport discovery
-export async function GET() {
+/** We never open a stream from the server; a client that asks for one gets 405, as the MCP rules say. */
+export async function GET(request: NextRequest) {
+  if (request.headers.get('accept')?.includes('text/event-stream')) return new NextResponse(null, { status: 405, headers: { ...headers, Allow: 'POST' } });
   return NextResponse.json({
-    name: 'btcfi',
-    version: '3.0.0',
-    protocol: 'mcp',
-    transport: 'streamable-http',
-    tools: TOOLS.length,
-    endpoint: 'https://btcfi.aiindigo.com/api/mcp',
-    documentation: 'https://btcfi.aiindigo.com/api/docs',
-  });
+    name: 'btcfi', version: '3.1.0', protocol: 'mcp', transport: 'streamable-http', endpoint: 'https://btcfi.aiindigo.com/api/mcp',
+    tools: TOOLS.length, freeTools: TOOLS.filter(isFreeTool).map((t) => t.name), key: GET_KEY, documentation: 'https://btcfi.aiindigo.com/docs',
+  }, { headers });
 }

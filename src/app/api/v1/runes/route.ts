@@ -3,12 +3,13 @@
  * GET /api/v1/runes?page=1&limit=20
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRunesList } from '@/lib/runes';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const url = new URL(request.url);
     const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10));
@@ -41,3 +42,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/runes', get);

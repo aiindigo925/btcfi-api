@@ -2,18 +2,20 @@
  * Lightning Channel Info
  * GET /api/v1/lightning/channels/:chanId
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getChannelInfo } from '@/lib/lightning-insights';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   _request: NextRequest,
   { params }: { params: Promise<{ chanId: string }> },
 ) {
   const { chanId } = await params;
 
-  if (!chanId || chanId.length < 5) {
+  if (!/^(?:\d{5,20}|\d{1,8}x\d{1,6}x\d{1,5}|[0-9a-fA-F]{64}:\d{1,5})$/.test(chanId)) {
     return NextResponse.json(
       { success: false, error: 'Invalid channel ID', code: 'INVALID_CHANNEL_ID' },
       { status: 400 },
@@ -33,7 +35,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'lightning-channel',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: '1ML',
       },
     });
@@ -48,3 +50,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/lightning/channels/[chanId]', get);

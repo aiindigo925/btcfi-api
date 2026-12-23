@@ -18,16 +18,15 @@ export interface BTCFiEvent {
 
 // ============ STATE ============
 
-let lastBlockHeight = 0;
-let lastFastFee = 0;
-let lastMempoolCount = 0;
+/** What one listener has seen last. It was one memory for all: with two listeners only the first one heard of a new block (2026-12-24). */
+export const newMemory = () => ({ height: 0, fee: 0, count: 0 });
 
 // ============ EVENT GENERATORS ============
 
 /**
  * Poll for new events. Returns array of events since last poll.
  */
-export async function pollEvents(): Promise<BTCFiEvent[]> {
+export async function pollEvents(last: ReturnType<typeof newMemory>): Promise<BTCFiEvent[]> {
   const events: BTCFiEvent[] = [];
   const now = new Date().toISOString();
 
@@ -39,42 +38,42 @@ export async function pollEvents(): Promise<BTCFiEvent[]> {
     ]);
 
     // New block detected
-    if (lastBlockHeight > 0 && height > lastBlockHeight) {
+    if (last.height > 0 && height > last.height) {
       events.push({
         type: 'new_block',
-        data: { height, previousHeight: lastBlockHeight, blocksSkipped: height - lastBlockHeight },
+        data: { height, previousHeight: last.height, blocksSkipped: height - last.height },
         timestamp: now,
       });
     }
-    lastBlockHeight = height;
+    last.height = height;
 
     // Fee change > 20%
-    if (lastFastFee > 0) {
-      const change = Math.abs(fees.fastestFee - lastFastFee) / lastFastFee;
+    if (last.fee > 0) {
+      const change = Math.abs(fees.fastestFee - last.fee) / last.fee;
       if (change > 0.2) {
         events.push({
           type: 'fee_change',
           data: {
-            previous: lastFastFee,
+            previous: last.fee,
             current: fees.fastestFee,
             changePercent: (change * 100).toFixed(1),
-            direction: fees.fastestFee > lastFastFee ? 'up' : 'down',
+            direction: fees.fastestFee > last.fee ? 'up' : 'down',
             allFees: fees,
           },
           timestamp: now,
         });
       }
     }
-    lastFastFee = fees.fastestFee;
+    last.fee = fees.fastestFee;
 
     // Mempool surge (>20% increase)
-    if (lastMempoolCount > 0) {
-      const change = (mempool.count - lastMempoolCount) / lastMempoolCount;
+    if (last.count > 0) {
+      const change = (mempool.count - last.count) / last.count;
       if (change > 0.2) {
         events.push({
           type: 'mempool_surge',
           data: {
-            previous: lastMempoolCount,
+            previous: last.count,
             current: mempool.count,
             changePercent: (change * 100).toFixed(1),
             vsizeMB: (mempool.vsize / 1_000_000).toFixed(2),
@@ -83,7 +82,7 @@ export async function pollEvents(): Promise<BTCFiEvent[]> {
         });
       }
     }
-    lastMempoolCount = mempool.count;
+    last.count = mempool.count;
   } catch (error) {
     // Silent — don't crash stream on poll failure
   }

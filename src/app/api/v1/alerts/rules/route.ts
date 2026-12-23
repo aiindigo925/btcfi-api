@@ -6,17 +6,18 @@
  * Auth: X-API-Key header required.
  */
 
+import { callerKey } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
-import { createRule, listRules, getMaxRules } from '@/lib/alert-rules';
+import { ALERT_METRICS, createRule, listRules, getMaxRules, isPrivateChatId } from '@/lib/alert-rules';
 import { validateApiKey, type ApiKeyTier } from '@/lib/api-keys';
 import { validateWebhookUrl } from '@/lib/webhooks';
 
-const VALID_METRICS = ['price', 'fees', 'whale_btc', 'whale_count', 'mvrv', 'sopr', 'mempool_size', 'block_time'];
+const VALID_METRICS: string[] = ALERT_METRICS;
 const VALID_OPS = ['>', '<', '>=', '<=', '==', 'crosses_above', 'crosses_below'];
 const VALID_TYPES = ['threshold', 'compound', 'scheduled', 'anomaly'];
 
 function getApiKey(request: NextRequest): string | null {
-  return request.headers.get('X-API-Key') || request.headers.get('x-api-key');
+  return callerKey(request.headers);
 }
 
 async function authenticateAndIdentify(request: NextRequest): Promise<{
@@ -115,7 +116,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate metric (not required for compound rules with only conditions)
-    if (type !== 'compound' && (!metric || !VALID_METRICS.includes(metric))) {
+    if (type === 'compound' ? metric !== undefined && !VALID_METRICS.includes(metric) : !VALID_METRICS.includes(metric)) {
       return NextResponse.json(
         {
           success: false,
@@ -139,7 +140,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate value
-    if (value === undefined || value === null || typeof value !== 'number') {
+    if (value === undefined || value === null || !Number.isFinite(value)) {
       return NextResponse.json(
         {
           success: false,
@@ -192,17 +193,25 @@ export async function POST(request: NextRequest) {
         );
       }
     } else if (delivery.type === 'telegram') {
-      if (!delivery.userId) {
+      if (!isPrivateChatId(delivery.userId)) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Telegram delivery requires "userId" (Telegram chat ID)',
+            error: 'Telegram delivery requires "userId": the number of your own private chat with the bot, not a group or channel',
             code: 'INVALID_TELEGRAM_DELIVERY',
           },
           { status: 400 }
         );
       }
     }
+
+    else {
+      return NextResponse.json({ success: false, error: 'delivery.type must be "webhook" or "telegram"', code: 'INVALID_DELIVERY' }, { status: 400 });
+    }
+    // only the fields we know are stored
+    const to = delivery.type === 'webhook'
+      ? { type: 'webhook' as const, url: String(delivery.url), secret: String(delivery.secret).slice(0, 200) }
+      : { type: 'telegram' as const, userId: String(delivery.userId) };
 
     // Check rule limit per user
     const existing = await listRules(auth.userId!);
@@ -230,11 +239,12 @@ export async function POST(request: NextRequest) {
           { status: 400 }
         );
       }
-      if (!conditions || !Array.isArray(conditions) || conditions.length < 2) {
+      if (!conditions || !Array.isArray(conditions) || conditions.length < 2 || conditions.length > 10
+        || conditions.some((c) => !c || !VALID_METRICS.includes(c.metric) || !VALID_OPS.includes(c.op) || !Number.isFinite(c.value))) {
         return NextResponse.json(
           {
             success: false,
-            error: 'Compound rules require "conditions" array with at least 2 items',
+            error: 'Compound rules require "conditions" array with 2 to 10 items, each with metric, op and value',
             code: 'INVALID_CONDITIONS',
           },
           { status: 400 }
@@ -255,7 +265,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate scheduled rules
-    if (type === 'scheduled' && (!cron || typeof cron !== 'string')) {
+    if (type === 'scheduled' && (!cron || typeof cron !== 'string' || cron.length > 100)) {
       return NextResponse.json(
         {
           success: false,
@@ -273,10 +283,10 @@ export async function POST(request: NextRequest) {
       op,
       value,
       operator,
-      conditions,
+      conditions: type === 'compound' ? conditions.map((c: { metric: string; op: string; value: number }) => ({ metric: c.metric, op: c.op, value: c.value })) : undefined,
       cron,
       zscore_threshold,
-      delivery,
+      delivery: to,
     });
 
     return NextResponse.json(

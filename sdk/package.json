@@ -1,7 +1,7 @@
 {
   "name": "@aiindigo/btcfi",
   "version": "1.0.0",
-  "description": "TypeScript SDK for BTCFi API — Bitcoin data, intelligence, security, Solv Protocol, and ZK proofs via x402 micropayments",
+  "description": "TypeScript SDK for BTCFi API — Bitcoin data and analysis",
   "main": "dist/index.js",
   "module": "dist/index.mjs",
   "types": "dist/index.d.ts",
@@ -25,12 +25,8 @@
   "keywords": [
     "bitcoin",
     "btcfi",
-    "x402",
-    "micropayments",
-    "zk-proofs",
     "mempool",
     "whale-alerts",
-    "threat-analysis",
     "sdk",
     "blockchain",
     "api-client"

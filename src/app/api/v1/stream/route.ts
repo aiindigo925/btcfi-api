@@ -4,18 +4,20 @@
  * Price: $0.01 USDC (connection fee)
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest } from 'next/server';
-import { pollEvents, formatSSE, formatHeartbeat } from '@/lib/events';
+import { newMemory, pollEvents, formatSSE, formatHeartbeat } from '@/lib/events';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   const encoder = new TextEncoder();
   const POLL_INTERVAL = 15_000; // 15 seconds
   const HEARTBEAT_INTERVAL = 30_000;
   const MAX_DURATION = 300_000; // 5 min max for serverless
 
+  const memory = newMemory();
   const stream = new ReadableStream({
     async start(controller) {
       const startTime = Date.now();
@@ -40,7 +42,7 @@ export async function GET(request: NextRequest) {
           return;
         }
         try {
-          const events = await pollEvents();
+          const events = await pollEvents(memory);
           for (const event of events) {
             controller.enqueue(encoder.encode(formatSSE(event)));
           }
@@ -74,3 +76,5 @@ export async function GET(request: NextRequest) {
     },
   });
 }
+
+export const GET = locked('/api/v1/stream', get);

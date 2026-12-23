@@ -16,14 +16,16 @@ export class IntelligenceModule {
   constructor(private http: HttpClient) {}
 
   /**
-   * Get risk analysis for a Bitcoin address.
+   * Risk of an address.
+   * @deprecated The API does not offer this any more (410).
    */
   async risk(address: string): Promise<IntelligenceRiskResponse> {
     return this.http.request(`/api/v1/intelligence/risk/${address}`);
   }
 
   /**
-   * Identify the entity/label associated with a Bitcoin address.
+   * Owner of an address.
+   * @deprecated The API does not offer this any more (410).
    */
   async entity(address: string): Promise<IntelligenceEntityResponse> {
     return this.http.request(`/api/v1/intelligence/entity/${address}`);

@@ -1,7 +1,7 @@
 /**
  * Threat Scanner — Example Agent
  *
- * Monitors a list of addresses for threat patterns using YARA analysis.
+ * Monitors a list of addresses for threat patterns using 8 fixed patterns.
  * Alerts on high-risk findings.
  *
  * Usage:
@@ -49,8 +49,8 @@ async function scanAddress(address: string) {
       console.log(`  📊 Risk profile:`, JSON.stringify(risk.data).slice(0, 120) + '...');
     }
   } catch (error) {
-    if (error instanceof Error && error.message.includes('402')) {
-      console.log(`  💰 Payment required — configure x402 payment headers`);
+    if (error instanceof Error && error.message.includes('401')) {
+      console.log(`  🔑 API key needed: https://aiindigo.com/contact`);
     } else {
       console.log(`  ❌ Error: ${error instanceof Error ? error.message : 'Unknown'}`);
     }
@@ -60,7 +60,7 @@ async function scanAddress(address: string) {
 async function main() {
   console.log('🛡️  BTCFi Threat Scanner');
   console.log(`   Watchlist: ${WATCHLIST.length} addresses`);
-  console.log('   Powered by YARA patterns + risk analysis');
+  console.log('   8 fixed patterns and a risk score');
   console.log('─'.repeat(50));
 
   for (const address of WATCHLIST) {

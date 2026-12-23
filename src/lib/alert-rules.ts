@@ -18,12 +18,15 @@
  */
 
 import { getRedis } from './redis';
-import { signPayload, type WebhookPayload } from './webhooks';
+import { OFFERED } from './offer';
+import { getWhaleTransactions } from './intelligence';
+import { signPayload } from './webhooks';
+import { postOutside } from './safe-post';
 import {
   getBtcPrice,
   getRecommendedFees,
   getMempoolSummary,
-  getBlockHeight,
+  getLatestBlocks,
 } from './bitcoin';
 
 // ============ TYPES ============
@@ -89,7 +92,7 @@ export interface AlertEvent {
   rule_name: string;
   userId: string;
   metric: AlertMetric;
-  value: number;
+  value: number | null;
   threshold: number;
   op: AlertOp;
   message: string;
@@ -125,6 +128,9 @@ function prevKey(userId: string, ruleId: string): string {
 function generateId(): string {
   return `ar_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 }
+
+/** One person's own chat with the bot: a plain positive number. Not a group, a channel or an @name (our whale channel). */
+export const isPrivateChatId = (id: unknown): boolean => /^[1-9]\d{3,15}$/.test(String(id)) && ['string', 'number'].includes(typeof id);
 
 // ============ TIER LIMITS ============
 
@@ -198,123 +204,24 @@ export async function listRules(userId: string): Promise<AlertRule[]> {
 
 // ============ METRIC FETCHING ============
 
-interface MetricValues {
-  price: number;
-  fees: number;
-  whale_btc: number;
-  whale_count: number;
-  mvrv: number;
-  sopr: number;
-  mempool_size: number;
-  block_time: number;
-}
+/** Rules with these are refused; an old one does not fire (closed with the market signals, lib/offer.ts). */
+export const ALERT_METRICS: AlertMetric[] = ['price', 'fees', 'whale_btc', 'whale_count', 'mempool_size', 'block_time', ...(OFFERED.market ? ['mvrv', 'sopr'] as AlertMetric[] : [])];
 
-/**
- * Fetch all current metric values from Bitcoin data sources.
- */
+/** Only what was really read. A value that is missing never fires a rule; before, it was 0 (or 600 seconds) and "price < 90000" was true. */
+type MetricValues = Partial<Record<AlertMetric, number>>;
+
 async function fetchMetricValues(): Promise<MetricValues> {
-  let price = 0;
-  let fees = 0;
-  let mempoolSize = 0;
-  let blockTime = 0;
-  let whaleBtc = 0;
-  let whaleCount = 0;
-  let mvrv = 0;
-  let sopr = 0;
-
-  // Fetch BTC price + fees + mempool + block height in parallel
-  const [priceData, feeData, mempoolData, blockHeight] = await Promise.all([
-    getBtcPrice().catch(() => ({ USD: 0 })),
-    getRecommendedFees().catch(() => ({ fastestFee: 0 })),
-    getMempoolSummary().catch(() => ({ vsize: 0, count: 0 })),
-    getBlockHeight().catch(() => 0),
+  const [price, fees, mempool, blocks, whales, mvrv, sopr] = await Promise.all([
+    getBtcPrice().then((p) => p.USD).catch(() => undefined),
+    getRecommendedFees().then((f) => f.fastestFee).catch(() => undefined),
+    getMempoolSummary().then((m) => m.vsize / 1_000_000).catch(() => undefined),
+    getLatestBlocks(2).then((b) => (b.length > 1 ? b[0].timestamp - b[1].timestamp : undefined)).catch(() => undefined),
+    getWhaleTransactions(10).catch(() => undefined),
+    OFFERED.market ? import('./cycle-metrics').then((m) => m.getMvrvMetrics()).then((r) => r.data.mvrv).catch(() => undefined) : undefined,
+    OFFERED.market ? import('./cycle-metrics').then((m) => m.getSoprMetrics()).then((r) => r.data.sopr).catch(() => undefined) : undefined,
   ]);
-
-  price = priceData.USD || 0;
-  fees = (feeData as Record<string, number>).fastestFee || 0;
-  mempoolSize = mempoolData.vsize ? mempoolData.vsize / 1_000_000 : 0; // convert to MB
-
-  // Calculate approximate block time from block height (fetch last 2 blocks)
-  if (blockHeight > 0) {
-    try {
-      const [block1, block2] = await Promise.all([
-        fetch(`https://mempool.space/api/block/${blockHeight}`).then((r) => r.json()) as Promise<{ timestamp: number }>,
-        fetch(`https://mempool.space/api/block/${blockHeight - 1}`).then((r) => r.json()) as Promise<{ timestamp: number }>,
-      ]);
-      blockTime = block1.timestamp - block2.timestamp;
-    } catch {
-      blockTime = 600; // default ~10min
-    }
-  }
-
-  // Fetch whale data from internal API
-  try {
-    const whaleBase = process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.BTCFI_API_URL || 'https://btcfi.aiindigo.com';
-    const internalKey = process.env.INTERNAL_API_KEY || '';
-    const whaleHeaders: Record<string, string> = {};
-    if (internalKey) whaleHeaders['X-Internal-Key'] = internalKey;
-
-    const whaleRes = await fetch(`${whaleBase}/api/v1/intelligence/whales`, {
-      headers: whaleHeaders,
-      signal: AbortSignal.timeout(10000),
-    });
-    if (whaleRes.ok) {
-      const whaleData = await whaleRes.json();
-      const whales = whaleData?.data?.whales || whaleData?.data || [];
-      whaleCount = whales.length || 0;
-      if (whales.length > 0) {
-        whaleBtc = Math.max(...whales.map((w: { value_btc?: number; amount_btc?: number }) => w.value_btc || w.amount_btc || 0));
-      }
-    }
-  } catch {
-    // Whale data unavailable — leave at 0
-  }
-
-  // Fetch MVRV from internal API
-  try {
-    const intBase = process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.BTCFI_API_URL || 'https://btcfi.aiindigo.com';
-    const intHeaders: Record<string, string> = {};
-    const internalKey = process.env.INTERNAL_API_KEY || '';
-    if (internalKey) intHeaders['X-Internal-Key'] = internalKey;
-
-    const mvrvRes = await fetch(`${intBase}/api/v1/intelligence/mvrv`, {
-      headers: intHeaders,
-      signal: AbortSignal.timeout(10000),
-    });
-    if (mvrvRes.ok) {
-      const mvrvData = await mvrvRes.json();
-      mvrv = mvrvData?.data?.mvrv || mvrvData?.mvrv || 0;
-    }
-  } catch {
-    // MVRV unavailable
-  }
-
-  // Fetch SOPR from internal API
-  try {
-    const intBase = process.env.VERCEL_URL
-      ? `https://${process.env.VERCEL_URL}`
-      : process.env.BTCFI_API_URL || 'https://btcfi.aiindigo.com';
-    const intHeaders: Record<string, string> = {};
-    const internalKey = process.env.INTERNAL_API_KEY || '';
-    if (internalKey) intHeaders['X-Internal-Key'] = internalKey;
-
-    const soprRes = await fetch(`${intBase}/api/v1/intelligence/sopr`, {
-      headers: intHeaders,
-      signal: AbortSignal.timeout(10000),
-    });
-    if (soprRes.ok) {
-      const soprData = await soprRes.json();
-      sopr = soprData?.data?.sopr || soprData?.sopr || 0;
-    }
-  } catch {
-    // SOPR unavailable
-  }
-
-  return { price, fees, whale_btc: whaleBtc, whale_count: whaleCount, mvrv, sopr, mempool_size: mempoolSize, block_time: blockTime };
+  const all: MetricValues = { price, fees, mempool_size: mempool, block_time: blocks, whale_count: whales?.length, whale_btc: whales && Math.max(0, ...whales.map((w) => w.totalValueSats / 1e8)), mvrv, sopr };
+  return Object.fromEntries(Object.entries(all).filter(([, v]) => Number.isFinite(v)));
 }
 
 // ============ ANOMALY DETECTION ============
@@ -379,6 +286,7 @@ function evaluateCondition(
   prevValues: Record<string, number>
 ): boolean {
   const currentValue = metrics[rule.metric];
+  if (currentValue === undefined) return false;
 
   switch (rule.op) {
     case '>':
@@ -442,8 +350,13 @@ export async function evaluateRules(): Promise<{
     // Get all user keys that have alert rules
     let userKeys: string[] = [];
     try {
-      const cursor = await redis.scan(0, { match: `${RULES_KEY_PREFIX}*`, count: 100 });
-      userKeys = cursor[1] || [];
+      // until the end: one step looks at about 100 names of the whole store, most rules were never seen (2026-12-24)
+      let cursor: string | number = 0;
+      do {
+        const [next, keys]: [string | number, string[]] = await redis.scan(cursor, { match: `${RULES_KEY_PREFIX}*`, count: 500 });
+        userKeys.push(...keys); cursor = next;
+      } while (String(cursor) !== '0');
+      userKeys = [...new Set(userKeys)];
     } catch {
       // scan not available, try alternative approach
       return { evaluated: 0, triggered: 0, errors: ['Redis scan unavailable'], details };
@@ -456,6 +369,7 @@ export async function evaluateRules(): Promise<{
       // Load previous values for crosses detection
       const prevValues: Record<string, number> = {};
       for (const rule of rules) {
+        if (!rule?.id) continue;
         const prevRaw = await redis.get<string>(prevKey(userId, rule.id));
         if (prevRaw) {
           prevValues[`${rule.id}:${rule.metric}`] = parseFloat(prevRaw);
@@ -463,7 +377,10 @@ export async function evaluateRules(): Promise<{
       }
 
       for (const rule of rules) {
-        if (!rule.enabled) continue;
+        if (!rule?.enabled) continue;
+        // closed metric or broken rule from before: leave it out, and go on with the others
+        const parts = [rule, ...(Array.isArray(rule.conditions) ? rule.conditions : [])];
+        if (parts.some((r) => !r || !ALERT_METRICS.includes(r.metric)) || !rule.delivery) continue;
         totalEvaluated++;
 
         let triggered = false;
@@ -488,6 +405,7 @@ export async function evaluateRules(): Promise<{
 
             case 'anomaly': {
               const currentVal = metrics[rule.metric];
+              if (currentVal === undefined) break;
               const threshold = rule.zscore_threshold || 2.0;
               const { zscore } = await updateAnomaly(redis, rule.metric, currentVal);
               triggered = Math.abs(zscore) > threshold;
@@ -496,7 +414,7 @@ export async function evaluateRules(): Promise<{
 
             case 'scheduled':
               // Scheduled rules: evaluate if cron matches current time
-              if (rule.cron) {
+              if (rule.cron && metrics[rule.metric] !== undefined) {
                 triggered = evaluateCron(rule.cron);
               }
               break;
@@ -517,7 +435,7 @@ export async function evaluateRules(): Promise<{
             // Update last_triggered
             rule.last_triggered = new Date().toISOString();
             // Persist updated rule
-            const updatedRules = rules.map((r) => (r.id === rule.id ? rule : r));
+            const updatedRules = rules.map((r) => (r?.id === rule.id ? rule : r));
             await redis.set(rulesKey(userId), JSON.stringify(updatedRules), { ex: 7_776_000 });
 
             // Store history event
@@ -527,7 +445,7 @@ export async function evaluateRules(): Promise<{
               rule_name: `${rule.type}:${rule.metric} ${rule.op} ${rule.value}`,
               userId,
               metric: rule.metric,
-              value: metrics[rule.metric],
+              value: metrics[rule.metric] ?? null,
               threshold: rule.value,
               op: rule.op,
               message: `Alert triggered: ${rule.metric} = ${metrics[rule.metric]} (${rule.op} ${rule.value})`,
@@ -540,10 +458,7 @@ export async function evaluateRules(): Promise<{
           }
 
           // Update previous value for crosses detection
-          await redis.set(
-            prevKey(userId, rule.id),
-            String(metrics[rule.metric])
-          );
+          if (metrics[rule.metric] !== undefined) await redis.set(prevKey(userId, rule.id), String(metrics[rule.metric]));
         } catch (err) {
           const errMsg = err instanceof Error ? err.message : String(err);
           errors.push(`Rule ${rule.id}: ${errMsg}`);
@@ -666,25 +581,15 @@ async function deliverWebhook(
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      const status = await postOutside(delivery.url, signedJson, {
+        'Content-Type': 'application/json',
+        'X-Alert-Rule-Id': rule.id,
+        'X-Alert-Signature': payload.signature,
+        'X-Alert-Event': 'alert_triggered',
+        'X-Alert-Delivery': `${rule.id}_${Date.now()}`,
+      }, TIMEOUT_MS);
 
-      const res = await fetch(delivery.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Alert-Rule-Id': rule.id,
-          'X-Alert-Signature': payload.signature,
-          'X-Alert-Event': 'alert_triggered',
-          'X-Alert-Delivery': `${rule.id}_${Date.now()}`,
-        },
-        body: signedJson,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
-
-      if (res.ok) return true;
+      if (status >= 200 && status < 300) return true;
     } catch {
       // Retry with backoff
     }
@@ -711,6 +616,8 @@ async function deliverTelegram(
     console.warn('[AlertRules] TELEGRAM_BOT_TOKEN not configured');
     return false;
   }
+
+  if (!isPrivateChatId(delivery.userId)) return false; // again here: rules saved before the check exist
 
   const message = formatTelegramMessage(rule, event);
 

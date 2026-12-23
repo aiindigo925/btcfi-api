@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { broadcastTx } from '@/lib/bitcoin';
 import { isValidRawTxHex, ERRORS } from '@/lib/validation';
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   try {
     const contentType = request.headers.get('content-type') || '';
     let txHex: string;
@@ -41,3 +42,5 @@ export async function POST(request: NextRequest) {
     );
   }
 }
+
+export const POST = locked('/api/v1/tx/broadcast', post);

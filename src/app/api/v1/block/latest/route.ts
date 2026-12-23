@@ -1,10 +1,11 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getLatestBlocks, getBtcPrice } from '@/lib/bitcoin';
 import { sanitizeInt } from '@/lib/validation';
 
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
-  const limit = sanitizeInt(searchParams.get('limit'), 5, 1, 20);
+  const limit = sanitizeInt(searchParams.get('limit'), 5, 1, 15) /* the source lists 15 */;
 
   try {
     const [blocks, price] = await Promise.all([
@@ -37,3 +38,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/block/latest', get);

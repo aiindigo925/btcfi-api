@@ -1,15 +1,17 @@
 /**
  * Network Health Dashboard — MP0 Task 2.5
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getNetworkHealth } from '@/lib/intelligence';
-export async function GET(_request: NextRequest) {
+async function get(_request: NextRequest) {
   try {
     const health = await getNetworkHealth();
     return NextResponse.json({
       success: true,
       data: health,
-      meta: { endpoint: 'network-health', pricing: '$0.02/call' },
+      meta: { endpoint: 'network-health', pricing: priced('$0.02/call') },
     });
   } catch {
     return NextResponse.json(
@@ -18,3 +20,5 @@ export async function GET(_request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/network', get);

@@ -23,13 +23,14 @@ export class BatchModule {
     this.validateBatch(addresses);
     return this.http.request('/api/v1/batch', {
       method: 'POST',
-      body: JSON.stringify({ type: 'addresses', addresses }),
+      body: JSON.stringify({ addresses }),
     });
   }
 
   /**
    * Get risk analysis for multiple addresses in one request.
    * @param addresses - Array of Bitcoin addresses (max 20)
+   * @deprecated The API does not offer this any more.
    */
   async risk(addresses: string[]): Promise<BatchRiskResponse> {
     this.validateBatch(addresses);
@@ -42,6 +43,7 @@ export class BatchModule {
   /**
    * Identify entities for multiple addresses in one request.
    * @param addresses - Array of Bitcoin addresses (max 20)
+   * @deprecated The API does not offer this any more.
    */
   async entities(addresses: string[]): Promise<BatchEntitiesResponse> {
     this.validateBatch(addresses);

@@ -1,34 +1,23 @@
 {
   "startCommand": {
-    "type": "stdio",
+    "type": "http",
+    "url": "https://btcfi.aiindigo.com/api/mcp",
     "configSchema": {
-      "BTCFI_API_URL": {
+      "X-API-Key": {
         "type": "string",
-        "default": "https://btcfi.aiindigo.com",
-        "description": "API base URL"
-      },
-      "EVM_PRIVATE_KEY": {
-        "type": "string",
-        "description": "EVM private key for Base USDC x402 payments",
+        "description": "Your BTCFi API key. Without it two free tools work.",
         "secret": true
-      },
-      "SVM_PRIVATE_KEY": {
-        "type": "string",
-        "description": "Solana private key for NLx402 payments",
-        "secret": true
-      },
-      "PAYMENT_NETWORK": {
-        "type": "string",
-        "enum": ["base", "solana"],
-        "default": "base",
-        "description": "Payment network"
       }
-    },
-    "command": "npx",
-    "args": ["@aiindigo/btcfi-mcp"]
+    }
   },
   "homepage": "https://btcfi.aiindigo.com",
-  "description": "Bitcoin intelligence for AI agents — 27 tools with x402 micropayments. No API keys.",
+  "description": "Bitcoin fees, blocks, addresses, transactions and Lightning for AI agents. 25 tools, 2 free without a key.",
   "repository": "https://github.com/aiindigo925/btcfi-api",
-  "keywords": ["bitcoin", "btcfi", "x402", "micropayments", "zk-proofs", "ai-agents", "solv-protocol"]
+  "keywords": [
+    "bitcoin",
+    "btcfi",
+    "lightning",
+    "ai-agents",
+    "mcp"
+  ]
 }

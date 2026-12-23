@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 /**
+ * OUT OF DATE (2026-12-24). This is the old local package. Several of its tools are closed on the server (410) and its texts promise more than
+ * was ever true. Use the hosted server: https://btcfi.aiindigo.com/api/mcp
+ */
+/**
  * BTCFi MCP Server — Task 13.1
  *
  * Model Context Protocol server for BTCFi API.

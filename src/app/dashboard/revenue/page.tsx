@@ -286,9 +286,6 @@ export default function RevenuePage() {
   // Last 30 days total
   const last30DaysUsd = dailySorted.reduce((sum, [, v]) => sum + v, 0);
 
-  const avgDaily = dailySorted.length > 0 ? last30DaysUsd / Math.max(dailySorted.filter(([, v]) => v > 0).length, 1) : 0;
-  const projectedMonthly = avgDaily * 30;
-
   const maxDaily = Math.max(...dailySorted.map(([, v]) => v), 0);
   const maxMonthly = Math.max(...monthlySorted.map(([, v]) => v), 0);
 
@@ -302,7 +299,7 @@ export default function RevenuePage() {
       </div>
 
       {/* Summary cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '12px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '24px' }}>
         <div style={card}>
           <div style={label}>Today</div>
           <div style={{ ...val, color: '#4ade80' }}>${todayUsd.toFixed(2)}</div>
@@ -321,11 +318,10 @@ export default function RevenuePage() {
           <div style={{ ...val, color: '#f7931a' }}>${(data?.totalUsd || 0).toFixed(2)}</div>
           <div style={subVal}>{data?.paymentCounts?.total || 0} total payments</div>
         </div>
-        <div style={card}>
-          <div style={label}>Projected Monthly</div>
-          <div style={{ ...val, color: '#60a5fa' }}>${projectedMonthly.toFixed(2)}</div>
-          <div style={subVal}>avg ${avgDaily.toFixed(2)}/day</div>
-        </div>
+      </div>
+
+      <div style={{ color: '#888', fontSize: '11px', marginBottom: '16px' }}>
+        Amounts from before December 2026 are not reliable: any text in the payment header was counted then.
       </div>
 
       {/* Network breakdown */}

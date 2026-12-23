@@ -2,13 +2,14 @@
  * Payment Flow Test — Dev-only diagnostic endpoint
  * Returns 404 in production.
  */
+import { sameSecret } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { create402Response, detectNetwork, FACILITATORS, PRICING, ROUTE_PRICING, getX402Status } from '@/lib/x402';
 
 export async function GET(request: NextRequest) {
   const INTERNAL_KEY = process.env.INTERNAL_API_KEY || '';
   const internalKey = request.headers.get('X-Internal-Key');
-  if (!INTERNAL_KEY || internalKey !== INTERNAL_KEY) {
+  if (!sameSecret(internalKey, INTERNAL_KEY)) {
     return NextResponse.json(
       { success: false, error: 'Not found', code: 'NOT_FOUND' },
       { status: 404 }

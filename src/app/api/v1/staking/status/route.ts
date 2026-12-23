@@ -3,10 +3,13 @@
  * Check stake status, tier, credits, and Fomo3D bonus eligibility.
  */
 import { NextRequest, NextResponse } from 'next/server';
+import { closedText, goneAnswer } from '@/lib/offer';
 import { getStakeStatus, getTierInfo } from '@/lib/staking';
 import { isValidEvmAddress, isValidSolanaAddress } from '@/lib/validation';
 
 export async function GET(request: NextRequest) {
+  const closed = closedText('/api/v1/staking/status');
+  if (closed) return goneAnswer(closed);
   const { searchParams } = new URL(request.url);
   const address = searchParams.get('address');
 

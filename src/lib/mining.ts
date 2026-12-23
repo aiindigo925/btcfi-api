@@ -1,163 +1,33 @@
 /**
- * Mining Analytics — Pool distribution, hashrate, difficulty.
- * Fetches from mempool.space mining API, caches in Redis for 10 minutes.
+ * Mining: hashrate, difficulty, pools and blocks, all from mempool.space. What the source does not say is null, never a filler
+ * (2026-12-24: "Unknown 100 %", "600 s", "blocks 24h" for the 15 blocks of the list). Kept for 10 minutes.
  */
+import { averageInterval, fetchBitcoinData, getDifficultyAdjustment, getLatestBlocks } from './bitcoin';
 import { safeGet, safeSet } from './redis';
 
-const CACHE_KEY = 'mining:analytics';
-const CACHE_TTL = 600; // 10 minutes
+const CACHE_KEY = 'mining:analytics:v2';
+const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x : null);
+const hashes = (h: number | null) => (h === null ? null : h >= 1e21 ? `${(h / 1e21).toFixed(2)} ZH/s` : `${(h / 1e18).toFixed(1)} EH/s`);
 
-const MEMPOOL_API = 'https://mempool.space/api';
+export async function getMiningAnalytics() {
+  const cached = await safeGet(CACHE_KEY);
+  if (cached) { try { return JSON.parse(cached); } catch { /* ask again */ } }
 
-export interface PoolData {
-  name: string;
-  blockCount: number;
-  sharePercent: number;
-}
-
-export interface HashrateData {
-  timestamp: string;
-  hashrate: string; // e.g. "700 EH/s"
-  avgHashrate1d: string;
-  avgHashrate3d: string;
-}
-
-export interface DifficultyData {
-  current: number;
-  adjusted: string; // "up X%" or "down X%"
-  nextAdjustment: string; // estimated blocks until
-}
-
-export interface MiningAnalyticsResult {
-  hashrate: HashrateData;
-  poolDistribution: PoolData[];
-  difficulty: DifficultyData;
-  blockStats: {
-    blocksLast24h: number;
-    avgBlockTime: string;
-    totalTxCount24h: number;
-  };
-  timestamp: string;
-}
-
-export async function getMiningAnalytics(): Promise<MiningAnalyticsResult> {
-  // Check cache first
-  try {
-    const cached = await safeGet(CACHE_KEY);
-    if (cached) return JSON.parse(cached);
-  } catch { /* cache miss */ }
-
-  // Fetch data from mempool.space
-  const [hashrateData, blocksData] = await Promise.all([
-    fetchFromMempool('/v1/mining/hashrate/1m'),
-    fetchFromMempool('/v1/blocks'),
+  const [rate, pools, change, blocks] = await Promise.all([
+    fetchBitcoinData('/v1/mining/hashrate/3d').catch(() => null), fetchBitcoinData('/v1/mining/pools/24h').catch(() => null), getDifficultyAdjustment(), getLatestBlocks(15).catch(() => []),
   ]);
+  const day = num(pools?.blockCount), interval = averageInterval(blocks);
+  const list = (Array.isArray(pools?.pools) ? pools.pools : []).filter((p: { name?: string; blockCount?: number }) => p.name && num(p.blockCount));
+  const hashrate = num(rate?.currentHashrate), difficulty = num(rate?.currentDifficulty) ?? num(blocks[0]?.difficulty);
+  if (hashrate === null && difficulty === null && !list.length) throw new Error('mining source did not answer');
 
-  // Parse hashrate (last 7 days avg)
-  const hashrateItems: Array<{ timestamp: number; avg_hashrate: number }> =
-    hashrateData?.hashrates || [];
-
-  const latestHashrate = hashrateItems.length > 0
-    ? hashrateItems[hashrateItems.length - 1].avg_hashrate
-    : 0;
-
-  // 1-day avg (last ~144 items)
-  const last24h = hashrateItems.slice(-144);
-  const avg1d = last24h.length > 0
-    ? last24h.reduce((s, h) => s + h.avg_hashrate, 0) / last24h.length
-    : latestHashrate;
-
-  // 3-day avg (last ~432 items)
-  const last3d = hashrateItems.slice(-432);
-  const avg3d = last3d.length > 0
-    ? last3d.reduce((s, h) => s + h.avg_hashrate, 0) / last3d.length
-    : latestHashrate;
-
-  // Pool distribution from blocks
-  const blocks: Array<{
-    pool_name?: string;
-    timestamp?: number;
-    tx_count?: number;
-    difficulty?: number;
-  }> = Array.isArray(blocksData) ? blocksData : [];
-
-  const poolCounts: Record<string, number> = {};
-  let totalTxCount = 0;
-  let latestDifficulty = 0;
-
-  for (const block of blocks.slice(0, 150)) {
-    const pool = block.pool_name || 'Unknown';
-    poolCounts[pool] = (poolCounts[pool] || 0) + 1;
-    totalTxCount += block.tx_count || 0;
-    if (block.difficulty) latestDifficulty = block.difficulty;
-  }
-
-  const totalBlocks = blocks.length;
-  const poolDistribution: PoolData[] = Object.entries(poolCounts)
-    .sort((a, b) => b[1] - a[1])
-    .map(([name, count]) => ({
-      name,
-      blockCount: count,
-      sharePercent: totalBlocks > 0
-        ? Math.round((count / totalBlocks) * 10000) / 100
-        : 0,
-    }));
-
-  // Block stats
-  const recentBlocks = blocks.slice(0, 150);
-  const blockTimes: number[] = [];
-  for (let i = 0; i < Math.min(recentBlocks.length - 1, 50); i++) {
-    const diff = (recentBlocks[i].timestamp || 0) - (recentBlocks[i + 1].timestamp || 0);
-    if (diff > 0 && diff < 3600) blockTimes.push(diff);
-  }
-  const avgBlockTimeSec = blockTimes.length > 0
-    ? blockTimes.reduce((a, b) => a + b, 0) / blockTimes.length
-    : 600;
-
-  const hashrateStr = (hr: number) => {
-    if (!hr || !isFinite(hr) || hr <= 0) return '—';
-    if (hr > 1e21) return `${(hr / 1e21).toFixed(1)} ZH/s`;
-    if (hr > 1e18) return `${(hr / 1e18).toFixed(1)} EH/s`;
-    if (hr > 1e15) return `${(hr / 1e15).toFixed(1)} PH/s`;
-    return `${(hr / 1e12).toFixed(1)} TH/s`;
-  };
-
-  const result: MiningAnalyticsResult = {
-    hashrate: {
-      timestamp: new Date().toISOString(),
-      hashrate: hashrateStr(latestHashrate),
-      avgHashrate1d: hashrateStr(avg1d),
-      avgHashrate3d: hashrateStr(avg3d),
-    },
-    poolDistribution,
-    difficulty: {
-      current: latestDifficulty,
-      adjusted: 'see blocks for current epoch',
-      nextAdjustment: 'approximately 2016 blocks per epoch',
-    },
-    blockStats: {
-      blocksLast24h: totalBlocks,
-      avgBlockTime: `${Math.round(avgBlockTimeSec)}s`,
-      totalTxCount24h: totalTxCount,
-    },
+  const result = {
+    hashrate: { hashrate: hashes(hashrate), hashesPerSecond: hashrate },
+    difficulty: { current: difficulty, expectedChangePercent: change },
+    poolDistribution: day ? list.map((p: { name: string; blockCount: number }) => ({ name: p.name, blockCount: p.blockCount, sharePercent: Math.round(p.blockCount / day * 1000) / 10 })) : [],
+    blockStats: { blocksLast24h: day, avgBlockTime: interval ? `${interval}s` : null, avgBlockTimeOverBlocks: blocks.length },
     timestamp: new Date().toISOString(),
   };
-
-  try {
-    await safeSet(CACHE_KEY, JSON.stringify(result), CACHE_TTL);
-  } catch { /* cache write failed — non-critical */ }
-
+  await safeSet(CACHE_KEY, JSON.stringify(result), 600);
   return result;
-}
-
-async function fetchFromMempool(path: string): Promise<any> {
-  try {
-    const res = await fetch(`${MEMPOOL_API}${path}`, {
-      signal: AbortSignal.timeout(25000),
-    });
-    if (!res.ok) throw new Error(`mempool.space ${path} returned ${res.status}`);
-    return res.json();
-  } catch {
-    return null;
-  }
 }

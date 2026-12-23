@@ -68,8 +68,8 @@ export interface StakeStatus {
     bonusCredits: number;
   };
   escrow: {
-    base: string;
-    solana: string;
+    base: string | null;
+    solana: string | null;
   };
 }
 
@@ -156,8 +156,8 @@ export async function getStakeStatus(address: string): Promise<StakeStatus> {
       bonusCredits: 0,
     },
     escrow: {
-      base: process.env.STAKING_CONTRACT_BASE || '0xA6Bba2453673196ae22fb249C7eA9FA118a87150',
-      solana: process.env.STAKING_CONTRACT_SOLANA || '8f2LTSW8ffDHE1UgkkUjJXpuXpvSq8gGXtWVrGX2uRqQ',
+      base: process.env.STAKING_CONTRACT_BASE || null,
+      solana: process.env.STAKING_CONTRACT_SOLANA || null,
     },
   };
 }
@@ -166,21 +166,11 @@ export async function getStakeStatus(address: string): Promise<StakeStatus> {
  * Get tier info for display
  */
 export function getTierInfo() {
+  // 2026-12-24: this gave a guide "Send USDC to the escrow address". There is no escrow contract: the address was our own wallet, and
+  // no part of the API looks at a stake. Nobody may be told to send money for that.
   return {
-    tiers: TIERS,
-    howToStake: {
-      step1: 'Send USDC to the escrow address for your preferred network',
-      step2: 'Include your agent wallet address as memo/reference',
-      step3: 'Set X-Staker header to your wallet address on API requests',
-      step4: 'Credits drip daily — spend them on any endpoint',
-    },
-    fomoBonus: {
-      description: 'Last agent to stake in each 24h period earns 10% bonus credits',
-      inspired_by: 'Fomo3D game theory (via Clawd Bot)',
-    },
-    vestingDrip: {
-      description: 'Staked funds generate API credits that drip linearly each day',
-      inspired_by: 'clawd-vesting linear drip release pattern',
-    },
+    open: false,
+    status: 'Staking is not open. Do not send any funds for it.', // the Telegram bot shows this line
+    tiers: { free: TIERS.free },
   };
 }

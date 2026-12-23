@@ -116,8 +116,6 @@ export async function getTaprootAssets(address: string): Promise<{
   address: string;
   assets: TaprootAsset[];
   totalAssets: number;
-  totalBtc: string;
-  totalUsd: string;
   groups: { groupKey: string; name: string; count: number; totalAmount: string }[];
 }> {
   const key = cacheKey('assets', address);
@@ -128,6 +126,8 @@ export async function getTaprootAssets(address: string): Promise<{
 
   // Query TAP indexer for assets held by address
   const data = await fetchFromIndexer<any>(`/v1/assets/address/${address}`, CACHE_TTL, null);
+  // No answer is not "no assets" (2026-12-24)
+  if (!data || !Array.isArray(data.assets)) throw new Error('TAP index did not answer');
 
   let assets: TaprootAsset[] = [];
   if (data && Array.isArray(data.assets)) {
@@ -136,7 +136,6 @@ export async function getTaprootAssets(address: string): Promise<{
       name: a.name || 'Unknown',
       assetType: a.asset_type || a.assetType || 'NORMAL',
       amount: String(a.amount || '0'),
-      amountBtc: a.amount ? (parseFloat(String(a.amount)) / 1e8).toFixed(8) : undefined,
       scriptKey: a.script_key || a.scriptKey || '',
       internalKey: a.internal_key || a.internalKey || '',
       assetGroupKey: a.asset_group_key || a.assetGroupKey,
@@ -152,20 +151,15 @@ export async function getTaprootAssets(address: string): Promise<{
       address,
       assets: [] as TaprootAsset[],
       totalAssets: 0,
-      totalBtc: '0',
-      totalUsd: '0',
       groups: [] as { groupKey: string; name: string; count: number; totalAmount: string }[],
     };
     await safeSet(key, JSON.stringify(result), CACHE_TTL);
     return result;
   }
 
-  const price = await getBtcPrice();
-  let totalBtcSats = 0;
   const groupMap = new Map<string, { name: string; count: number; totalAmount: string }>();
 
   for (const asset of assets) {
-    totalBtcSats += parseFloat(asset.amount || '0');
     if (asset.assetGroupKey) {
       const existing = groupMap.get(asset.assetGroupKey);
       if (existing) {
@@ -181,9 +175,6 @@ export async function getTaprootAssets(address: string): Promise<{
     }
   }
 
-  const totalBtc = (totalBtcSats / 1e8).toFixed(8);
-  const totalUsd = (totalBtcSats / 1e8 * price.USD).toFixed(2);
-
   const groups = Array.from(groupMap.entries()).map(([groupKey, info]) => ({
     groupKey,
     ...info,
@@ -193,8 +184,6 @@ export async function getTaprootAssets(address: string): Promise<{
     address,
     assets,
     totalAssets: assets.length,
-    totalBtc,
-    totalUsd,
     groups,
   };
 

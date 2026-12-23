@@ -73,7 +73,6 @@ export default function AdminDashboard() {
   }
 
   const rev = data?.revenue || {};
-  const rl = data?.rateLimits || {};
 
   return (
     <div>
@@ -83,11 +82,11 @@ export default function AdminDashboard() {
       </div>
 
       {/* Revenue cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '24px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '12px', marginBottom: '24px' }}>
         <div style={card}>
           <div style={label}>Today Revenue</div>
           <div style={{ ...val, color: '#4ade80' }}>${rev.day || '0.00'}</div>
-          <div style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>{rev.requestsDay || 0} requests</div>
+          <div style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>{rev.requestsDay || 0} payments</div>
         </div>
         <div style={card}>
           <div style={label}>Week Revenue</div>
@@ -97,15 +96,11 @@ export default function AdminDashboard() {
           <div style={label}>Total Revenue</div>
           <div style={{ ...val, color: '#f7931a' }}>${rev.total || '0.00'}</div>
         </div>
-        <div style={card}>
-          <div style={label}>Paid Requests Today</div>
-          <div style={val}>{rev.paidRequestsDay || 0}</div>
-        </div>
       </div>
 
       {/* Revenue by tier */}
       <div style={card}>
-        <div style={{ ...label, marginBottom: '12px' }}>Revenue by Tier</div>
+        <div style={{ ...label, marginBottom: '12px' }}>Revenue by Endpoint</div>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
           {Object.entries(rev.byTier || {}).filter(([, v]) => (v as number) > 0).map(([tier, amount]) => (
             <div key={tier} style={{ textAlign: 'center' as const }}>
@@ -119,32 +114,13 @@ export default function AdminDashboard() {
         </div>
       </div>
 
-      {/* Rate Limits */}
-      <div style={card}>
-        <div style={{ ...label, marginBottom: '12px' }}>Rate Limit Tiers</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px' }}>
-          {Object.entries(rl.tiers || {}).map(([tier, limit]) => (
-            <div key={tier} style={{ textAlign: 'center' as const }}>
-              <div style={{ color: '#888', fontSize: '12px' }}>{tier}</div>
-              <div style={{ color: '#fff', fontSize: '14px', fontWeight: 600 }}>{limit as string}</div>
-              <div style={{ color: '#666', fontSize: '11px', marginTop: '2px' }}>
-                {tier === 'free' ? `${rl.freeActive || 0} active` :
-                 tier === 'signed' ? `${rl.signedActive || 0} active` :
-                 tier === 'paid' ? `${rl.paidActive || 0} active` :
-                 `${rl.stakedActive || 0} active`}
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
       {/* Top Endpoints */}
       <div style={card}>
-        <div style={{ ...label, marginBottom: '12px' }}>Top Endpoints</div>
+        <div style={{ ...label, marginBottom: '12px' }}>Payments by Price Group</div>
         {(data?.topEndpoints || []).map((ep: any, i: number) => (
           <div key={i} style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 0', borderBottom: '1px solid #1a1a1a' }}>
             <span style={{ color: '#f7931a', fontSize: '13px', fontFamily: 'monospace' }}>{ep.path}</span>
-            <span style={{ color: '#888', fontSize: '13px' }}>{ep.count} hits</span>
+            <span style={{ color: '#888', fontSize: '13px' }}>{ep.count} payments</span>
           </div>
         ))}
         {(!data?.topEndpoints || data.topEndpoints.length === 0) && (
@@ -155,7 +131,7 @@ export default function AdminDashboard() {
       {/* Daily Chart */}
       {data?.daily && Object.keys(data.daily).length > 0 && (
         <div style={card}>
-          <div style={{ ...label, marginBottom: '12px' }}>Daily Requests (7d)</div>
+          <div style={{ ...label, marginBottom: '12px' }}>Daily Payments (7d)</div>
           <div style={{ display: 'flex', alignItems: 'flex-end', gap: '4px', height: '80px' }}>
             {Object.entries(data.daily).reverse().map(([date, count]: [string, any]) => {
               const maxCount = Math.max(...Object.values(data.daily).map(Number));
@@ -181,6 +157,9 @@ export default function AdminDashboard() {
         </div>
       </div>
 
+      <div style={{ color: '#888', fontSize: '11px', marginTop: '16px' }}>
+        Amounts from before December 2026 are not reliable: any text in the payment header was counted then.
+      </div>
       <div style={{ color: '#444', fontSize: '11px', marginTop: '16px' }}>
         Last updated: {data?.timestamp || '—'}
       </div>

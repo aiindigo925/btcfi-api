@@ -18,12 +18,12 @@ async function load() {
         <div class="row">
           <div>
             <div class="label">BTC Price</div>
-            <div class="value orange">$${price.toLocaleString()}</div>
-            <div class="sub">€${eur.toLocaleString()}</div>
+            <div class="value orange">${price ? '$' + price.toLocaleString() : '—'}</div>
+            <div class="sub">${eur ? '€' + eur.toLocaleString() : ''}</div>
           </div>
           <div style="text-align: right">
             <div class="label">Mempool</div>
-            <div class="value" style="font-size: 14px">${(mempool.count || 0).toLocaleString()}</div>
+            <div class="value" style="font-size: 14px">${mempool.count ? mempool.count.toLocaleString() : '—'}</div>
             <div class="sub">${mempool.vsizeMB || '—'} MB</div>
           </div>
         </div>

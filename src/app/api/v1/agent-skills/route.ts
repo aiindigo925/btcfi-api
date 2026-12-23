@@ -9,6 +9,8 @@
  * by MCP servers, agent frameworks, and LLM tool routers.
  */
 
+import { FREE_READS } from '@/lib/free-tier-middleware';
+import { closedText, CONTACT, paymentsOn } from '@/lib/offer';
 import { NextResponse } from 'next/server';
 
 interface AgentSkill {
@@ -38,8 +40,6 @@ interface AgentSkill {
   price: number;
   /** Example usage prompt for LLMs */
   examplePrompt: string;
-  /** Example response shape (key fields only) */
-  exampleResponse: Record<string, unknown>;
   /** Tags for semantic search */
   tags: string[];
 }
@@ -48,7 +48,7 @@ interface AgentSkill {
  * Complete skill registry for BTCFi API.
  * Agents can discover available capabilities via GET /api/v1/agent-skills.
  */
-const AGENT_SKILLS: AgentSkill[] = [
+const ALL_SKILLS: AgentSkill[] = [
   // ── Core Bitcoin ──
   {
     id: 'btc-fees',
@@ -59,10 +59,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/fees' }],
     price: 0.01,
     examplePrompt: 'What are the current Bitcoin transaction fees?',
-    exampleResponse: {
-      fees: { fastestFee: 45, halfHourFee: 30, hourFee: 15, economyFee: 8 },
-      price: { btcUsd: 105000 },
-    },
     tags: ['fees', 'cost', 'transaction', 'bitcoin', 'mempool'],
   },
   {
@@ -74,11 +70,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/mempool' }],
     price: 0.01,
     examplePrompt: 'Show me the current Bitcoin mempool state.',
-    exampleResponse: {
-      count: 45000,
-      size: 28000000,
-      feeHistogram: [{ start: 1, count: 12000 }],
-    },
     tags: ['mempool', 'pending', 'transactions', 'congestion', 'bitcoin'],
   },
   {
@@ -91,12 +82,7 @@ const AGENT_SKILLS: AgentSkill[] = [
     ],
     endpoints: [{ method: 'GET', path: '/api/v1/address/{addr}' }],
     price: 0.01,
-    examplePrompt: 'What is the balance of bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh?',
-    exampleResponse: {
-      address: 'bc1qxy2kgdygjrsqtzq2n0yrf2493p83kkfjhx0wlh',
-      balance: 1.5,
-      txCount: 42,
-    },
+    examplePrompt: 'What is the balance of this address?',
     tags: ['address', 'balance', 'bitcoin', 'wallet', 'lookup'],
   },
   {
@@ -110,9 +96,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/address/{addr}/utxos' }],
     price: 0.01,
     examplePrompt: 'List the UTXOs for address bc1q...',
-    exampleResponse: {
-      utxos: [{ txid: 'abc...', vout: 0, amount: 0.5, confirmations: 6 }],
-    },
     tags: ['utxo', 'unspent', 'transaction-construction', 'bitcoin'],
   },
   {
@@ -126,7 +109,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/address/{addr}/txs' }],
     price: 0.01,
     examplePrompt: 'Show recent transactions for this Bitcoin address.',
-    exampleResponse: { txs: [{ txid: 'abc...', amount: 0.1, confirmed: true }] },
     tags: ['transactions', 'history', 'address', 'bitcoin'],
   },
   {
@@ -140,7 +122,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/tx/{txid}' }],
     price: 0.01,
     examplePrompt: 'Show details for transaction abc123...',
-    exampleResponse: { txid: 'abc...', confirmed: true, blockHeight: 850000, fee: 1500 },
     tags: ['transaction', 'details', 'bitcoin', 'txid'],
   },
   {
@@ -154,7 +135,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/tx/{txid}/status' }],
     price: 0.01,
     examplePrompt: 'Is this transaction confirmed?',
-    exampleResponse: { confirmed: true, confirmations: 6 },
     tags: ['transaction', 'confirmation', 'status', 'bitcoin'],
   },
   {
@@ -168,7 +148,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'POST', path: '/api/v1/tx/broadcast' }],
     price: 0.05,
     examplePrompt: 'Broadcast this signed transaction.',
-    exampleResponse: { success: true, txid: 'abc...' },
     tags: ['broadcast', 'send', 'transaction', 'bitcoin', 'write'],
   },
   {
@@ -182,7 +161,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/block/latest' }],
     price: 0.01,
     examplePrompt: 'Show me the latest Bitcoin blocks.',
-    exampleResponse: { blocks: [{ height: 850000, hash: '0000...', txCount: 3000 }] },
     tags: ['blocks', 'latest', 'blockchain', 'bitcoin'],
   },
   {
@@ -196,303 +174,32 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/block/{id}' }],
     price: 0.01,
     examplePrompt: 'Get block 850000.',
-    exampleResponse: { height: 850000, hash: '0000...', txCount: 3000 },
     tags: ['block', 'height', 'hash', 'bitcoin'],
   },
 
   // ── Intelligence ──
   {
-    id: 'intel-fee-prediction',
-    name: 'AI Fee Prediction',
-    description: 'AI-powered Bitcoin fee predictions for 1-hour, 6-hour, and 24-hour windows with optimal timing.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/fees' }],
-    price: 0.02,
-    examplePrompt: 'What will Bitcoin fees be in the next few hours?',
-    exampleResponse: {
-      predictions: {
-        '1h': { recommended: 25, confidence: 0.85 },
-        '6h': { recommended: 20, confidence: 0.72 },
-        '24h': { recommended: 18, confidence: 0.65 },
-      },
-    },
-    tags: ['fees', 'prediction', 'ai', 'timing', 'intelligence'],
-  },
-  {
     id: 'intel-whales',
     name: 'Whale Transaction Detection',
-    description: 'Detect large Bitcoin transactions (whale movements) in the mempool with buy/sell signal analysis.',
+    description: 'Large Bitcoin transactions in the mempool and the last block, with what is seen in them: inputs merged, spread over many outputs, or moved to one.',
     category: 'intelligence',
     params: [],
     endpoints: [{ method: 'GET', path: '/api/v1/intelligence/whales' }],
     price: 0.02,
     examplePrompt: 'Are there any large Bitcoin transactions happening right now?',
-    exampleResponse: {
-      whales: [{ txid: 'abc...', amount: 500, signal: 'accumulation' }],
-    },
-    tags: ['whales', 'large-transactions', 'signals', 'intelligence', 'mempool'],
+    tags: ['whales', 'large-transactions', 'intelligence', 'mempool'],
   },
-  {
-    id: 'intel-risk-score',
-    name: 'Address Risk Analysis',
-    description: 'Score a Bitcoin address for risk based on transaction patterns, associations, and behavioral analysis.',
-    category: 'intelligence',
-    params: [
-      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address to analyze' },
-    ],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/risk/{addr}' }],
-    price: 0.02,
-    examplePrompt: 'Analyze the risk profile of this Bitcoin address.',
-    exampleResponse: {
-      risk: { score: 35, level: 'low', factors: ['established', 'no-mixer-contact'] },
-    },
-    tags: ['risk', 'analysis', 'security', 'address', 'intelligence'],
-  },
-  {
-    id: 'intel-network-health',
-    name: 'Network Health Metrics',
-    description: 'Bitcoin network health including hashrate, difficulty, block time, and congestion analysis.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/network' }],
-    price: 0.02,
-    examplePrompt: 'How healthy is the Bitcoin network right now?',
-    exampleResponse: {
-      hashrate: '650 EH/s',
-      difficulty: '88T',
-      avgBlockTime: '9.8 min',
-      congestion: 'low',
-    },
-    tags: ['network', 'hashrate', 'difficulty', 'health', 'congestion'],
-  },
-  {
-    id: 'intel-utxo-consolidation',
-    name: 'UTXO Consolidation Advisor',
-    description: 'Analyze dust UTXOs and recommend optimal consolidation timing to save on fees.',
-    category: 'intelligence',
-    params: [
-      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address' },
-    ],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/consolidate/{addr}' }],
-    price: 0.02,
-    examplePrompt: 'Should I consolidate UTXOs for this address?',
-    exampleResponse: {
-      dustUtxos: 15,
-      estimatedSavings: '0.0005 BTC',
-      optimalFee: 8,
-    },
-    tags: ['utxo', 'consolidation', 'dust', 'optimization', 'fees'],
-  },
-  {
-    id: 'intel-mvrv',
-    name: 'MVRV Ratio',
-    description: 'Market Value to Realized Value ratio — a key Bitcoin cycle indicator.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/mvrv' }],
-    price: 0.02,
-    examplePrompt: 'What is the current Bitcoin MVRV ratio?',
-    exampleResponse: { mvrv: 1.85, signal: 'undervalued' },
-    tags: ['mvrv', 'cycle', 'indicator', 'on-chain', 'valuation'],
-  },
-  {
-    id: 'intel-sopr',
-    name: 'SOPR (Spent Output Profit Ratio)',
-    description: 'Whether spent outputs are in profit or loss — market sentiment indicator.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/sopr' }],
-    price: 0.02,
-    examplePrompt: 'What is the Bitcoin SOPR?',
-    exampleResponse: { sopr: 1.02, signal: 'slight-profit-taking' },
-    tags: ['sopr', 'profit', 'sentiment', 'on-chain', 'indicator'],
-  },
-  {
-    id: 'intel-nupl',
-    name: 'NUPL (Net Unrealized Profit/Loss)',
-    description: 'Aggregate unrealized profit/loss across all Bitcoin holders — market phase indicator.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/nupl' }],
-    price: 0.02,
-    examplePrompt: 'What is the Bitcoin NUPL?',
-    exampleResponse: { nupl: 0.45, phase: 'belief' },
-    tags: ['nupl', 'profit', 'loss', 'market-phase', 'on-chain'],
-  },
-  {
-    id: 'intel-hodl-waves',
-    name: 'HODL Wave Distribution',
-    description: 'Distribution of Bitcoin supply by age bands — shows long-term vs short-term holder activity.',
-    category: 'intelligence',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/hodl-waves' }],
-    price: 0.02,
-    examplePrompt: 'Show me the Bitcoin HODL wave distribution.',
-    exampleResponse: {
-      waves: { '1y+': '65%', '6m-1y': '15%', '1m-6m': '12%', '<1m': '8%' },
-    },
-    tags: ['hodl', 'waves', 'age', 'distribution', 'on-chain'],
-  },
-
-  // ── Security ──
-  {
-    id: 'security-threat-analysis',
-    name: 'Address Threat Analysis',
-    description: 'YARA-pattern threat detection for Bitcoin addresses — checks for known malicious patterns.',
-    category: 'security',
-    params: [
-      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address to scan' },
-    ],
-    endpoints: [{ method: 'GET', path: '/api/v1/security/threat/{addr}' }],
-    price: 0.02,
-    examplePrompt: 'Scan this address for security threats.',
-    exampleResponse: {
-      threats: [],
-      score: 0,
-      patternsChecked: 8,
-      status: 'clean',
-    },
-    tags: ['security', 'threat', 'yara', 'malicious', 'scam'],
-  },
-
-  // ── Solv Protocol / BTCFi ──
-  {
-    id: 'solv-reserves',
-    name: 'SolvBTC Reserve Data',
-    description: 'SolvBTC total supply across chains, backing ratio, and TVL metrics.',
-    category: 'btcfi',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/solv/reserves' }],
-    price: 0.02,
-    examplePrompt: 'What are the current SolvBTC reserves?',
-    exampleResponse: {
-      totalSupply: '12000',
-      backingRatio: 1.02,
-      tvl: '1.2B',
-    },
-    tags: ['solv', 'reserves', 'btcfi', 'tvl', 'backing'],
-  },
-  {
-    id: 'solv-yield',
-    name: 'xSolvBTC Yield Data',
-    description: 'xSolvBTC APY, yield strategies, and DeFi yield comparisons.',
-    category: 'btcfi',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/solv/yield' }],
-    price: 0.02,
-    examplePrompt: 'What yield can I get on xSolvBTC?',
-    exampleResponse: { apy: 4.5, strategies: ['lending', 'lp'] },
-    tags: ['yield', 'apy', 'solv', 'btcfi', 'defi'],
-  },
-  {
-    id: 'solv-liquidity',
-    name: 'SolvBTC Cross-Chain Liquidity',
-    description: 'Cross-chain SolvBTC liquidity distribution across Ethereum, BNB, and Arbitrum.',
-    category: 'btcfi',
-    params: [
-      { name: 'chain', type: 'string', required: false, description: 'Filter by chain', enum: ['ethereum', 'bnb', 'arbitrum'] },
-    ],
-    endpoints: [{ method: 'GET', path: '/api/v1/solv/liquidity' }],
-    price: 0.02,
-    examplePrompt: 'Show SolvBTC liquidity distribution across chains.',
-    exampleResponse: {
-      ethereum: '8000',
-      bnb: '2500',
-      arbitrum: '1500',
-    },
-    tags: ['liquidity', 'cross-chain', 'solv', 'btcfi'],
-  },
-  {
-    id: 'solv-risk',
-    name: 'Solv Protocol Risk Assessment',
-    description: 'Multi-factor risk assessment of the Solv Protocol including smart contract and counterparty risk.',
-    category: 'btcfi',
-    params: [],
-    endpoints: [{ method: 'GET', path: '/api/v1/solv/risk' }],
-    price: 0.02,
-    examplePrompt: 'What are the risks of using Solv Protocol?',
-    exampleResponse: { riskScore: 25, factors: ['audited', 'battle-tested'] },
-    tags: ['risk', 'solv', 'btcfi', 'smart-contract', 'defi'],
-  },
-
-  // ── ZK Proofs ──
-  {
-    id: 'zk-balance-proof',
-    name: 'Balance Range Proof',
-    description: 'Generate a ZK proof that a Bitcoin address holds at least a threshold balance without revealing exact amount.',
-    category: 'zk',
-    params: [
-      { name: 'address', type: 'string', required: true, description: 'Bitcoin address' },
-      { name: 'threshold', type: 'number', required: true, description: 'Minimum balance to prove (BTC)' },
-      { name: 'unit', type: 'string', required: false, description: 'Unit: btc or sats', enum: ['btc', 'sats'] },
-    ],
-    endpoints: [{ method: 'POST', path: '/api/v1/zk/balance-proof' }],
-    price: 0.03,
-    examplePrompt: 'Prove this address has at least 1 BTC without revealing the exact balance.',
-    exampleResponse: { proof: { a: '0x...', b: '0x...', c: '0x...' }, publicInputs: ['...'] },
-    tags: ['zk', 'proof', 'balance', 'privacy', 'groth16'],
-  },
-  {
-    id: 'zk-age-proof',
-    name: 'UTXO Age Proof',
-    description: 'Generate a ZK proof that an address holds UTXOs older than N blocks — proves holding duration.',
-    category: 'zk',
-    params: [
-      { name: 'address', type: 'string', required: true, description: 'Bitcoin address' },
-      { name: 'minBlocks', type: 'number', required: true, description: 'Minimum block age' },
-    ],
-    endpoints: [{ method: 'POST', path: '/api/v1/zk/age-proof' }],
-    price: 0.03,
-    examplePrompt: 'Prove this address has UTXOs older than 1000 blocks.',
-    exampleResponse: { proof: { a: '0x...', b: '0x...', c: '0x...' }, publicInputs: ['...'] },
-    tags: ['zk', 'proof', 'age', 'hodl', 'privacy'],
-  },
-  {
-    id: 'zk-membership-proof',
-    name: 'Set Membership Proof',
-    description: 'Generate a ZK proof that a Bitcoin address belongs to a specific set (e.g., whitelist).',
-    category: 'zk',
-    params: [
-      { name: 'address', type: 'string', required: true, description: 'Bitcoin address' },
-      { name: 'setRoot', type: 'string', required: true, description: 'Merkle root of the set' },
-      { name: 'merkleProof', type: 'string', required: true, description: 'Merkle proof path (JSON array)' },
-    ],
-    endpoints: [{ method: 'POST', path: '/api/v1/zk/membership' }],
-    price: 0.03,
-    examplePrompt: 'Prove this address is in the allowed set.',
-    exampleResponse: { proof: { a: '0x...', b: '0x...', c: '0x...' }, publicInputs: ['...'] },
-    tags: ['zk', 'proof', 'membership', 'whitelist', 'merkle'],
-  },
-  {
-    id: 'zk-verify',
-    name: 'Verify ZK Proof',
-    description: 'Verify any BTCFi ZK proof (balance, age, or membership) without re-generating it.',
-    category: 'zk',
-    params: [
-      { name: 'proofType', type: 'string', required: true, description: 'Type of proof', enum: ['balance', 'age', 'membership'] },
-      { name: 'proof', type: 'string', required: true, description: 'The proof object (JSON)' },
-      { name: 'publicInputs', type: 'string', required: true, description: 'Public inputs (JSON array)' },
-    ],
-    endpoints: [{ method: 'POST', path: '/api/v1/zk/verify' }],
-    price: 0.01,
-    examplePrompt: 'Verify this ZK proof.',
-    exampleResponse: { valid: true, proofType: 'balance' },
-    tags: ['zk', 'verify', 'proof', 'validation'],
-  },
-
   // ── Streams ──
   {
     id: 'stream-events',
-    name: 'Real-Time Block & Mempool Stream',
+    name: 'Block & Mempool Stream',
     description: 'SSE stream of new blocks, fee changes, and mempool surge events.',
     category: 'stream',
     params: [],
     endpoints: [{ method: 'GET', path: '/api/v1/stream' }],
     price: 0.01,
-    examplePrompt: 'Subscribe to real-time Bitcoin events.',
-    exampleResponse: { event: 'new_block', data: { height: 850000 } },
-    tags: ['stream', 'sse', 'real-time', 'blocks', 'mempool'],
+    examplePrompt: 'Subscribe to Bitcoin events.',
+    tags: ['stream', 'sse', 'blocks', 'mempool'],
   },
   {
     id: 'stream-whales',
@@ -505,51 +212,39 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/stream/whales' }],
     price: 0.01,
     examplePrompt: 'Stream whale transactions over 100 BTC.',
-    exampleResponse: { event: 'whale', data: { txid: 'abc...', amount: 500 } },
-    tags: ['stream', 'whales', 'sse', 'real-time', 'alerts'],
+    tags: ['stream', 'whales', 'sse', 'alerts'],
   },
 
   // ── Cross-Chain ──
   {
     id: 'batch-query',
     name: 'Batch Query',
-    description: 'Run multiple balance lookups, risk analyses, and entity lookups in parallel with a single request. Max 50 items per category.',
+    description: 'Balances and counts for several Bitcoin addresses in one request. Max 50 items.',
     category: 'core',
     params: [
-      { name: 'addresses', type: 'string', required: false, description: 'JSON array of Bitcoin addresses for balance lookups (max 50)' },
-      { name: 'risk', type: 'string', required: false, description: 'JSON array of Bitcoin addresses for risk analysis (max 50)' },
-      { name: 'entity', type: 'string', required: false, description: 'JSON array of Bitcoin addresses for entity lookup (max 50)' },
+      { name: 'addresses', type: 'string', required: false, description: 'JSON array of Bitcoin addresses: balances' },
+      { name: 'activity', type: 'string', required: false, description: 'JSON array of Bitcoin addresses: counts (transactions, unspent outputs)' },
     ],
     endpoints: [{ method: 'POST', path: '/api/v1/batch' }],
     price: 0.01,
-    examplePrompt: 'Look up the balance and risk score for multiple Bitcoin addresses at once.',
-    exampleResponse: {
-      success: true,
-      results: [
-        { input: 'bc1q...', result: { balance: { confirmed: { btc: '1.5' } } } },
-        { input: 'bc1q...', result: { riskScore: 25, riskGrade: 'B' } },
-      ],
-      errors: [],
-      meta: { totalItems: 2, successful: 2, failed: 0 },
-    },
-    tags: ['batch', 'bulk', 'parallel', 'multi-address', 'efficiency'],
+    examplePrompt: 'Look up the balances of these Bitcoin addresses at once.',
+    tags: ['batch', 'bulk', 'multi-address'],
   },
   {
     id: 'eth-gas',
     name: 'Ethereum Gas Prices',
-    description: 'Get current Ethereum gas prices (gwei) for fast, standard, and slow transactions.',
+    description: 'Get current Ethereum gas prices (gwei) now: gas price, base fee, max fee, priority fee.',
     category: 'cross-chain',
     params: [],
     endpoints: [{ method: 'GET', path: '/api/v1/eth/gas' }],
     price: 0.01,
     examplePrompt: 'What are the current ETH gas prices?',
-    exampleResponse: { fast: 45, standard: 25, slow: 15 },
     tags: ['ethereum', 'gas', 'gwei', 'fees', 'cross-chain'],
   },
   {
     id: 'eth-address',
     name: 'Ethereum Address Balance',
-    description: 'Get ETH balance and token holdings for an Ethereum address.',
+    description: 'Get ETH balance and number of sent transactions of an Ethereum address.',
     category: 'cross-chain',
     params: [
       { name: 'addr', type: 'string', required: true, description: 'Ethereum address' },
@@ -557,7 +252,6 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/eth/address/{addr}' }],
     price: 0.01,
     examplePrompt: 'What is the ETH balance of this address?',
-    exampleResponse: { balance: 15.5, address: '0x...' },
     tags: ['ethereum', 'address', 'balance', 'cross-chain'],
   },
   {
@@ -571,19 +265,17 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/eth/tx/{hash}' }],
     price: 0.01,
     examplePrompt: 'Show details for this ETH transaction.',
-    exampleResponse: { hash: '0x...', status: 'success', gasUsed: 21000 },
     tags: ['ethereum', 'transaction', 'details', 'cross-chain'],
   },
   {
     id: 'sol-fees',
     name: 'Solana Priority Fees',
-    description: 'Get current Solana priority fee estimates for fast, medium, and slow transactions.',
+    description: 'Get the priority fees paid in recent Solana slots (median and upper quarter).',
     category: 'cross-chain',
     params: [],
     endpoints: [{ method: 'GET', path: '/api/v1/sol/fees' }],
     price: 0.01,
     examplePrompt: 'What are the Solana priority fees right now?',
-    exampleResponse: { fast: 0.005, standard: 0.001, slow: 0.0005 },
     tags: ['solana', 'fees', 'priority', 'cross-chain'],
   },
   {
@@ -597,10 +289,90 @@ const AGENT_SKILLS: AgentSkill[] = [
     endpoints: [{ method: 'GET', path: '/api/v1/sol/address/{addr}' }],
     price: 0.01,
     examplePrompt: 'What is the SOL balance of this address?',
-    exampleResponse: { balance: 125.5, address: '...' },
     tags: ['solana', 'address', 'balance', 'cross-chain'],
   },
+  // ── What can be read from the chain, by plain rules ──
+  {
+    id: 'intel-fee-queue',
+    name: 'Fee queue',
+    description: 'Fee rates in the queue of this moment for the next 6, 12, 24 and 36 blocks. No forecast.',
+    category: 'intelligence',
+    params: [],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/fees' }],
+    price: 0.02,
+    examplePrompt: 'Which fee puts me into the next 6 blocks?',
+    tags: ['fees', 'queue', 'mempool'],
+  },
+  {
+    id: 'intel-address-activity',
+    name: 'Address counts',
+    description: 'Transactions, unspent outputs and balance of a Bitcoin address. No score.',
+    category: 'intelligence',
+    params: [
+      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address' },
+    ],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/activity/{addr}' }],
+    price: 0.02,
+    examplePrompt: 'How active is this address?',
+    tags: ['address', 'counts'],
+  },
+  {
+    id: 'intel-address-patterns',
+    name: 'Address patterns',
+    description: 'What 8 plain rules see in the last transactions of an address. Says nothing about the owner.',
+    category: 'intelligence',
+    params: [
+      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address' },
+    ],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/patterns/{addr}' }],
+    price: 0.02,
+    examplePrompt: 'What stands out in the transactions of this address?',
+    tags: ['address', 'patterns', 'privacy'],
+  },
+  {
+    id: 'intel-network',
+    name: 'Network now',
+    description: 'Waiting transactions, block times, fees, blocks until the next difficulty change.',
+    category: 'intelligence',
+    params: [],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/network' }],
+    price: 0.02,
+    examplePrompt: 'How busy is the Bitcoin network?',
+    tags: ['network', 'mempool', 'blocks'],
+  },
+  {
+    id: 'intel-consolidation',
+    name: 'Cost of joining outputs',
+    description: 'What it costs now to join the unspent outputs of an address, against the size they would add to a later payment.',
+    category: 'intelligence',
+    params: [
+      { name: 'addr', type: 'string', required: true, description: 'Bitcoin address' },
+    ],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/consolidate/{addr}' }],
+    price: 0.02,
+    examplePrompt: 'What does it cost to join the outputs of this address?',
+    tags: ['utxo', 'fees'],
+  },
+  {
+    id: 'intel-mining',
+    name: 'Mining',
+    description: 'Hashrate, difficulty and the pools of the last 24 hours.',
+    category: 'intelligence',
+    params: [],
+    endpoints: [{ method: 'GET', path: '/api/v1/intelligence/mining' }],
+    price: 0.02,
+    examplePrompt: 'Which pools found most blocks today?',
+    tags: ['mining', 'hashrate', 'pools'],
+  },
 ];
+
+const FREE = new Map(FREE_READS.map((r) => [r.route.replace(/\[(\w+)\]/g, '{$1}'), r.perHour]));
+/** Without what is closed (lib/offer.ts), and with what a call needs instead of a price while payments are off. */
+const AGENT_SKILLS = ALL_SKILLS.filter((s) => !closedText(s.endpoints[0].path)).map(({ price, ...s }) => ({
+  ...s,
+  access: FREE.has(s.endpoints[0].path) ? `free ${FREE.get(s.endpoints[0].path)} times an hour, more with an API key in X-API-Key` : 'API key in X-API-Key',
+  ...(paymentsOn() ? { price } : {}),
+}));
 
 /**
  * API route handler: GET /api/v1/agent-skills
@@ -648,7 +420,7 @@ export async function GET(request: Request) {
       id: s.id,
       name: s.name,
       category: s.category,
-      price: s.price,
+      access: s.access,
       endpoint: s.endpoints[0].path,
     }));
 
@@ -672,8 +444,9 @@ export async function GET(request: Request) {
     version: '1.0',
     provider: 'BTCFi API',
     url: 'https://btcfi.aiindigo.com',
-    mcp: '@aiindigo/btcfi-mcp',
-    sdk: '@aiindigo/btcfi',
+    mcp: 'https://btcfi.aiindigo.com/api/mcp',
+    answers: 'https://btcfi.aiindigo.com/openapi.json',
+    getKey: CONTACT,
     totalSkills: AGENT_SKILLS.length,
     filtered: skills.length,
     categories: [...new Set(AGENT_SKILLS.map(s => s.category))],

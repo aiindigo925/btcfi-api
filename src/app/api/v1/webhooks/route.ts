@@ -8,22 +8,15 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireKey } from '@/lib/require-key';
 import { registerWebhook, listWebhooks, removeWebhook, validateWebhookUrl } from '@/lib/webhooks';
 
 const VALID_TRIGGER_TYPES = ['whale', 'price_above', 'price_below', 'fee_spike', 'block_mined'];
 
-function getApiKey(request: NextRequest): string | null {
-  return request.headers.get('X-API-Key') || request.headers.get('x-api-key');
-}
-
 export async function GET(request: NextRequest) {
-  const apiKey = getApiKey(request);
-  if (!apiKey) {
-    return NextResponse.json(
-      { success: false, error: 'Missing X-API-Key header', code: 'MISSING_API_KEY' },
-      { status: 401 },
-    );
-  }
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const apiKey = auth.owner; // the hash, never the key
 
   try {
     const webhooks = await listWebhooks(apiKey);
@@ -47,13 +40,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const apiKey = getApiKey(request);
-  if (!apiKey) {
-    return NextResponse.json(
-      { success: false, error: 'Missing X-API-Key header', code: 'MISSING_API_KEY' },
-      { status: 401 },
-    );
-  }
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const apiKey = auth.owner; // the hash, never the key
 
   try {
     const body = await request.json();
@@ -124,7 +113,15 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const webhook = await registerWebhook(url, triggers, apiKey, secret);
+    if (triggers.some((x: { type: string; threshold?: unknown }) => x.type.startsWith('price_') && x.threshold === undefined)) {
+      return NextResponse.json({ success: false, error: 'price_above and price_below need a threshold in dollars', code: 'INVALID_TRIGGERS' }, { status: 400 });
+    }
+    if (triggers.length > 10 || triggers.some((x: { threshold?: unknown }) => x.threshold !== undefined && !Number.isFinite(x.threshold))
+      || (secret !== undefined && (typeof secret !== 'string' || secret.length < 8 || secret.length > 200))) {
+      return NextResponse.json({ success: false, error: 'At most 10 triggers with number thresholds, and a secret of 8 to 200 letters', code: 'INVALID_TRIGGERS' }, { status: 400 });
+    }
+    const clean = triggers.map((x: { type: string; threshold?: number }) => ({ type: x.type, ...(x.threshold === undefined ? {} : { threshold: x.threshold }) }));
+    const webhook = await registerWebhook(url, clean as Parameters<typeof registerWebhook>[1], apiKey, secret);
 
     return NextResponse.json({
       success: true,
@@ -143,13 +140,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const apiKey = getApiKey(request);
-  if (!apiKey) {
-    return NextResponse.json(
-      { success: false, error: 'Missing X-API-Key header', code: 'MISSING_API_KEY' },
-      { status: 401 },
-    );
-  }
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const apiKey = auth.owner; // the hash, never the key
 
   const url = new URL(request.url);
   const id = url.searchParams.get('id');

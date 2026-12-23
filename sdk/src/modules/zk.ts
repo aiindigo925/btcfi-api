@@ -8,6 +8,7 @@ import type { ZKProofResult, ZKVerifyResult } from '../types.js';
 /**
  * Zero-knowledge proof generation and verification.
  */
+/** @deprecated The API does not offer these any more (410): they were no real zero-knowledge proofs. */
 export class ZKModule {
   constructor(private http: HttpClient) {}
 

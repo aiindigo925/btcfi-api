@@ -12,23 +12,16 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { requireKey } from '@/lib/require-key';
 import { testFireWebhook } from '@/lib/webhooks';
 import type { TriggerType } from '@/lib/webhooks';
 
 const VALID_EVENTS = ['whale', 'price_above', 'price_below', 'fee_spike', 'block_mined'];
 
-function getApiKey(request: NextRequest): string | null {
-  return request.headers.get('X-API-Key') || request.headers.get('x-api-key');
-}
-
 export async function POST(request: NextRequest) {
-  const apiKey = getApiKey(request);
-  if (!apiKey) {
-    return NextResponse.json(
-      { success: false, error: 'Missing X-API-Key header', code: 'MISSING_API_KEY' },
-      { status: 401 },
-    );
-  }
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const apiKey = auth.owner;
 
   try {
     let body;

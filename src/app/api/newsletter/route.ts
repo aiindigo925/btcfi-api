@@ -5,6 +5,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
+import { clientIp } from '@/lib/client-ip';
+import { hit, hitHere } from '@/lib/limits';
 import { getRedis } from '@/lib/redis';
 
 const BEEHIIV_API_KEY = process.env.BEEHIIV_API_KEY || '';
@@ -13,17 +15,9 @@ const BEEHIIV_PUBLICATION_ID = process.env.BEEHIIV_PUBLICATION_ID || '';
 export async function POST(request: NextRequest) {
   try {
     // Rate limit: max 5 subscriptions per IP per hour
-    let count = 0;
-    try {
-      const redis = getRedis();
-      const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
-      const key = `newsletter:ratelimit:${ip}`;
-      count = await redis.incr(key);
-      if (count === 1) await redis.expire(key, 3600);
-    } catch {
-      // Redis down — skip rate limiting, allow subscription
-    }
-    if (count > 5) {
+    const name = `newsletter:${clientIp(request.headers)}`;
+    const h = await hit(name, 5, 3600).catch(() => hitHere(name, 5, 3600)); // Redis away: this server counts for itself
+    if (!h.ok) {
       return NextResponse.json({ error: 'Too many requests. Try again later.' }, { status: 429 });
     }
 
@@ -47,7 +41,7 @@ export async function POST(request: NextRequest) {
         await redis.hset(pendingKey, {
           email,
           subscribedAt: new Date().toISOString(),
-          ip: request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown',
+          ip: clientIp(request.headers),
           status: 'pending_config',
         });
         await redis.expire(pendingKey, 86400 * 90); // 90 days

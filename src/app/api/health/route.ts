@@ -1,14 +1,14 @@
 /**
  * Health Check — Task 14.4
- * API status, upstream status, RPC health, facilitator status, version/uptime
+ * API status, upstream status, RPC health, facilitator status, version
  */
 
+import { paymentsOn } from '@/lib/offer';
 import { NextRequest, NextResponse } from 'next/server';
 import { checkRpcHealth } from '@/lib/rpc';
 import { getBlockHeight } from '@/lib/bitcoin';
 import { FACILITATORS } from '@/lib/x402';
 
-const startTime = Date.now();
 
 export async function GET(request: NextRequest) {
   const checks: Record<string, { status: string; latencyMs?: number; detail?: string }> = {};
@@ -25,13 +25,13 @@ export async function GET(request: NextRequest) {
     checks.mempool = { status: 'down' };
   }
 
-  // 2. RPC health (Whistle + EVM chains)
+  // 2. RPC health (Solana + EVM chains)
   try {
     const rpcHealth = await checkRpcHealth();
     checks.solana_rpc = {
       status: rpcHealth.solana.status,
       latencyMs: rpcHealth.solana.latencyMs,
-      detail: 'Whistle Network',
+      detail: 'Solana public RPC',
     };
     for (const [chain, health] of Object.entries(rpcHealth.evm)) {
       checks[`evm_${chain}`] = {
@@ -43,8 +43,8 @@ export async function GET(request: NextRequest) {
     checks.rpc = { status: 'error', detail: 'RPC health check failed' };
   }
 
-  // 3. Facilitator reachability
-  for (const [network, config] of Object.entries(FACILITATORS)) {
+  // 3. The payment service, only while payments are on
+  for (const [network, config] of paymentsOn() ? [['base', FACILITATORS.base] as const] : []) {
     try {
       const start = Date.now();
       const res = await fetch(config.url, { method: 'HEAD', signal: AbortSignal.timeout(10000) }).catch(() => null);
@@ -66,28 +66,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     status: overallStatus,
     version: '3.0.0',
-    uptime: Math.floor((Date.now() - startTime) / 1000),
-    uptimeHuman: formatUptime(Date.now() - startTime),
     checks,
-    endpoints: {
-      total: 31,
-      live: 31,
-      coming: 0,
-    },
-    x402: {
-      enabled: process.env.X402_ENABLED === 'true',
-      networks: ['base', 'solana'],
-    },
+    ...(paymentsOn() ? { x402: { enabled: true, networks: ['base'] } } : {}),
     timestamp: new Date().toISOString(),
   });
-}
-
-function formatUptime(ms: number): string {
-  const seconds = Math.floor(ms / 1000);
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const days = Math.floor(hours / 24);
-  if (days > 0) return `${days}d ${hours % 24}h`;
-  if (hours > 0) return `${hours}h ${minutes % 60}m`;
-  return `${minutes}m ${seconds % 60}s`;
 }

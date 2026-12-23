@@ -26,7 +26,7 @@ function getClient(): TwitterApi | null {
   return _client;
 }
 
-/** Minimum BTC for X posting (higher signal than Telegram) */
+/** Minimum BTC for X posting (fewer posts than Telegram) */
 const X_MIN_BTC = 50;
 
 export async function postWhaleToX(whale: {
@@ -35,7 +35,7 @@ export async function postWhaleToX(whale: {
   totalValueUsd: string;
   fee: number;
   feeRate: string;
-  signal?: 'buy' | 'sell' | 'transfer';
+  patternText?: string;
 }): Promise<boolean> {
   const client = getClient();
   if (!client) return false;
@@ -44,16 +44,15 @@ export async function postWhaleToX(whale: {
   if (btcVal < X_MIN_BTC) return false;
 
   const usd = parseFloat(whale.totalValueUsd).toLocaleString();
-  const sig = whale.signal || 'transfer';
-  const emoji = sig === 'buy' ? '🟢 WHALE BUY' : sig === 'sell' ? '🔴 WHALE SELL' : '🐋 WHALE ALERT';
 
   const tweet = [
-    `${emoji}: ${whale.totalValueBtc} BTC ($${usd}) just moved`,
+    `🐋 Large transaction: ${whale.totalValueBtc} BTC ($${usd}), all outputs together`,
     `⛽ Fee: ${whale.feeRate}`,
+    ...(whale.patternText ? [`🔎 ${whale.patternText}`] : []),
     '',
     `Free whale alerts → t.me/BTCFi_Whales`,
     `Check any address → t.me/BTC_Fi_Bot`,
-    `Is your BTC safe? → btcfi.aiindigo.com/safe`,
+    `What does the chain show? → btcfi.aiindigo.com/safe`,
     '',
     '#Bitcoin #BTC #WhaleAlert',
   ].join('\n');

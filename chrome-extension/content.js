@@ -42,14 +42,13 @@ async function showBalance(addr, x, y) {
   tooltip.textContent = 'Loading...';
 
   try {
-    const res = await fetch(`${API}/api/v1/safe?addr=${encodeURIComponent(addr)}`);
-    const data = await res.json();
-    const risk = data?.data;
-    const html = risk
-      ? `<div style="color:#f7931a;margin-bottom:4px">₿ ${addr.slice(0, 12)}...</div>`
-        + `<div>Risk: <span style="color:${risk.overallScore <= 30 ? '#4ade80' : '#ef4444'}">${risk.overallScore}/100 (${risk.threatLevel})</span></div>`
-        + `<div style="color:#888;font-size:10px;margin-top:4px">Click for full report</div>`
-      : `<div style="color:#888">No data</div>`;
+    const r = await chrome.runtime.sendMessage({ type: 'check', addr });
+    if (r?.status === 429) { tooltip.textContent = 'Free checks used up for this hour'; return; }
+    if (!Array.isArray(r?.data?.seen)) { tooltip.textContent = 'No data'; return; }
+    const seen = r.data.seen.length, looked = Number(r.data.transactionsLookedAt) || 0;
+    const html = `<div style="color:#f7931a;margin-bottom:4px">₿ ${addr.slice(0, 12)}...</div>`
+        + `<div>${looked ? `${seen} of our 8 rules seen in the last ${looked} transactions` : 'No transactions'}</div>`
+        + `<div style="color:#888;font-size:10px;margin-top:4px">Click for details. Says nothing about the owner</div>`;
     tooltip.innerHTML = html;
     cacheSet(addr, html);
   } catch {

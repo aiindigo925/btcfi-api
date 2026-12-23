@@ -1,6 +1,7 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSolvLiquidity } from '@/lib/solv';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const chain = searchParams.get('chain') || undefined;
@@ -39,3 +40,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/solv/liquidity', get);

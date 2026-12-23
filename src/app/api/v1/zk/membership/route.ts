@@ -4,11 +4,12 @@
  * Price: $0.03 USDC
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { generateMembershipProof } from '@/lib/zk';
 import { isValidBitcoinAddress } from '@/lib/validation';
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   try {
     const body = await request.json();
     const { address, setRoot, merkleProof } = body;
@@ -36,7 +37,7 @@ export async function POST(request: NextRequest) {
       proofTimeMs: result.proofTimeMs,
       metadata: result.metadata,
       _meta: {
-        description: 'ZK proof that address belongs to a defined set. Neither the address nor set contents are revealed.',
+        description: 'Simulated. No zero-knowledge proof is made; the numbers are made up. Do not rely on it.',
         verify: '/api/v1/zk/verify',
         source: 'btcfi',
         timestamp: new Date().toISOString(),
@@ -49,3 +50,5 @@ export async function POST(request: NextRequest) {
     }, { status: 500 });
   }
 }
+
+export const POST = locked('/api/v1/zk/membership', post);

@@ -4,20 +4,14 @@
  * Aggregates the past 7 days of whale data and posts a weekly report.
  */
 
+import { isCron } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRedis } from '@/lib/redis';
+import { SAMPLE_NOTE, countShapes, dayKeyOf, dollars, onlyOnce, readDay, type WhaleDayEntry } from '@/lib/whale-report';
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 const TELEGRAM_BOT_TOKEN = process.env.TELEGRAM_BOT_TOKEN || '';
 const WHALE_CHANNEL_ID = process.env.WHALE_CHANNEL_ID || '';
-
-interface WhaleDayEntry {
-  txid: string;
-  btc: number;
-  usd: number;
-  signal: string;
-  ts: number;
-}
 
 /** Escape MarkdownV2 special characters */
 function esc(s: string): string {
@@ -49,17 +43,6 @@ async function sendMessage(text: string): Promise<boolean> {
   }
 }
 
-/** Get YYYY-MM-DD strings for the past N days */
-function getLastNDays(n: number): string[] {
-  const days: string[] = [];
-  for (let i = 0; i < n; i++) {
-    const d = new Date();
-    d.setDate(d.getDate() - i);
-    days.push(d.toISOString().split('T')[0]);
-  }
-  return days;
-}
-
 /** Get ISO week key: YYYY-Www */
 function getWeekKey(date: Date): string {
   const d = new Date(date);
@@ -76,13 +59,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Service unavailable: CRON_SECRET not configured' }, { status: 503 });
   }
   const authHeader = request.headers.get('authorization');
-  if (authHeader !== `Bearer ${CRON_SECRET}`) {
+  if (!isCron(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
   try {
     const redis = getRedis();
-    const days = getLastNDays(7);
+    const days = Array.from({ length: 7 }, (_, i) => dayKeyOf(i + 1)); // the last 7 whole days
 
     // Fetch all 7 days of data in parallel
     const dayKeys = days.map(d => `whale:day:${d}`);
@@ -90,13 +73,13 @@ export async function GET(request: NextRequest) {
 
     // Aggregate
     const allWhales: WhaleDayEntry[] = [];
-    const dayCounts: { date: string; count: number; btc: number }[] = [];
+    const dayCounts: { date: string; count: number | null; btc: number }[] = [];
 
     for (let i = 0; i < days.length; i++) {
       const raw = rawData[i];
-      const dayData: WhaleDayEntry[] = Array.isArray(raw) ? raw : [];
+      const day = readDay(raw), dayData = day ?? [];
       const dayBtc = dayData.reduce((sum, w) => sum + (w.btc || 0), 0);
-      dayCounts.push({ date: days[i], count: dayData.length, btc: dayBtc });
+      dayCounts.push({ date: days[i], count: day && day.length, btc: dayBtc });
       allWhales.push(...dayData);
     }
 
@@ -111,21 +94,13 @@ export async function GET(request: NextRequest) {
 
     const totalCount = allWhales.length;
     const totalBtc = allWhales.reduce((sum, w) => sum + (w.btc || 0), 0);
-    const totalUsd = allWhales.reduce((sum, w) => sum + (w.usd || 0), 0);
+    const totalUsd = dollars(allWhales);
 
-    const buyCount = allWhales.filter(w => w.signal === 'buy').length;
-    const sellCount = allWhales.filter(w => w.signal === 'sell').length;
-    const transferCount = allWhales.filter(w => w.signal === 'transfer').length;
-    const buyBtc = allWhales.filter(w => w.signal === 'buy').reduce((sum, w) => sum + (w.btc || 0), 0);
-    const sellBtc = allWhales.filter(w => w.signal === 'sell').reduce((sum, w) => sum + (w.btc || 0), 0);
+    const shapes = countShapes(allWhales);
+    const missing = dayCounts.filter(d => d.count === null).length;
 
     // Top 5 whale transactions
     const top5 = [...allWhales].sort((a, b) => b.btc - a.btc).slice(0, 5);
-
-    // Sentiment
-    let sentiment = 'Neutral';
-    if (buyBtc > sellBtc * 1.2) sentiment = 'Bullish';
-    else if (sellBtc > buyBtc * 1.2) sentiment = 'Bearish';
 
     // Date range
     const weekEnd = days[0];
@@ -134,28 +109,31 @@ export async function GET(request: NextRequest) {
     // Build daily breakdown string
     const dailyBreakdown = dayCounts
       .reverse()
-      .map(d => `${esc(d.date)}: *${d.count}* txs \\(${esc(d.btc.toFixed(2))} BTC\\)`)
+      .map(d => d.count === null ? `${esc(d.date)}: no data` : `${esc(d.date)}: *${d.count}* txs \\(${esc(d.btc.toFixed(2))} BTC\\)`)
       .join('\n');
 
     // Build top 5 string
     const top5Str = top5
-      .map((w, i) => `${i + 1}\\. *${esc(w.btc.toFixed(2))}* BTC \\($${esc(w.usd.toLocaleString('en-US', { maximumFractionDigits: 0 }))}\\) \\\\_${esc(w.signal)}\\\\_`)
+      .map((w, i) => `${i + 1}\\. *${esc(w.btc.toFixed(2))}* BTC${Number.isFinite(w.usd) ? ` \\($${esc(w.usd.toLocaleString('en-US', { maximumFractionDigits: 0 }))}\\)` : ''}`)
       .join('\n');
 
     // Build MarkdownV2 message
     const msg = `📊 *Weekly Whale Report*\n`
       + `${esc(weekStart)} — ${esc(weekEnd)}\n\n`
-      + `🐋 *${totalCount}* whale transactions this week\n`
-      + `💰 Total volume: *${esc(totalBtc.toFixed(2))}* BTC *\\($${esc(totalUsd.toLocaleString('en-US', { maximumFractionDigits: 0 }))}\\)*\n\n`
-      + `🟢 Buys: *${buyCount}* \\(${esc(buyBtc.toFixed(2))} BTC\\)\n`
-      + `🔴 Sells: *${sellCount}* \\(${esc(sellBtc.toFixed(2))} BTC\\)\n`
-      + (transferCount > 0 ? `⚪ Transfers: *${transferCount}*\n` : '')
-      + `\n📈 Weekly Sentiment: *${sentiment}*\n\n`
+      + `🐋 *${totalCount}* large transactions seen in 7 days\n`
+      + `💰 Together: *${esc(totalBtc.toFixed(2))}* BTC${totalUsd === null ? '' : ` \\($${esc(totalUsd.toLocaleString('en-US', { maximumFractionDigits: 0 }))}\\)`}\n\n`
+      + shapes.map(s => `${s.label}: *${s.count}* \\(${esc(s.btc.toFixed(2))} BTC\\)\n`).join('')
+      + (missing ? `\n_${missing} of 7 days have no data_\n` : '')
+      + '\n'
       + `*📅 Daily Breakdown*\n${dailyBreakdown}\n\n`
-      + `*🏆 Top 5 Transactions*\n${top5Str}\n\n`
-      + `_btcfi.aiindigo.com \\| @BTC\\_Fi\\_Bot_`;
+      + `*🏆 Largest seen*\n${top5Str}\n\n`
+      + `_${SAMPLE_NOTE}_\n\n`
+      + `_btcfi\\.aiindigo\\.com \\| @BTC\\_Fi\\_Bot_`;
 
+    const once = await onlyOnce(`week:${getWeekKey(new Date())}`);
+    if (!once.first) return NextResponse.json({ success: true, weekKey: getWeekKey(new Date()), message: 'Already posted' });
     const sent = await sendMessage(msg);
+    if (!sent) await once.giveBack();
 
     // Store weekly report in Redis (30-day TTL)
     const weekKey = `whale:week:${getWeekKey(new Date())}`;
@@ -164,15 +142,10 @@ export async function GET(request: NextRequest) {
       weekEnd,
       totalCount,
       totalBtc: parseFloat(totalBtc.toFixed(2)),
-      totalUsd: parseFloat(totalUsd.toFixed(2)),
-      buyCount,
-      sellCount,
-      transferCount,
-      buyBtc: parseFloat(buyBtc.toFixed(2)),
-      sellBtc: parseFloat(sellBtc.toFixed(2)),
-      sentiment,
+      totalUsd: totalUsd === null ? null : parseFloat(totalUsd.toFixed(2)),
+      shapes: shapes.map(({ pattern, count, btc }) => ({ pattern, count, btc })),
       dailyBreakdown: dayCounts,
-      top5: top5.map(w => ({ txid: w.txid, btc: w.btc, usd: w.usd, signal: w.signal })),
+      top5: top5.map(w => ({ txid: w.txid, btc: w.btc, usd: w.usd })),
     };
     try {
       await redis.set(weekKey, JSON.stringify(weekReport), { ex: 2592000 }); // 30 days
@@ -185,10 +158,8 @@ export async function GET(request: NextRequest) {
       weekKey,
       totalCount,
       totalBtc: parseFloat(totalBtc.toFixed(2)),
-      totalUsd: parseFloat(totalUsd.toFixed(2)),
-      buyCount,
-      sellCount,
-      sentiment,
+      totalUsd: totalUsd === null ? null : parseFloat(totalUsd.toFixed(2)),
+      shapes: shapes.map(({ pattern, count, btc }) => ({ pattern, count, btc })),
       telegramSent: sent,
     });
   } catch (err) {

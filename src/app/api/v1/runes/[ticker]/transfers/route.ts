@@ -3,12 +3,13 @@
  * GET /api/v1/runes/[ticker]/transfers?limit=20
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRuneTransfers } from '@/lib/runes';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ ticker: string }> }
 ) {
@@ -75,3 +76,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/runes/[ticker]/transfers', get);

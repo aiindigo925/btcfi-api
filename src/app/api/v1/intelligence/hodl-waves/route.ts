@@ -2,10 +2,12 @@
  * HODL Waves + CDD — Coin Days Destroyed
  * On-chain cycle metric: age distribution of spent coins.
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getHodlWavesMetrics } from '@/lib/cycle-metrics';
 
-export async function GET() {
+async function get() {
   try {
     const result = await getHodlWavesMetrics();
 
@@ -15,7 +17,7 @@ export async function GET() {
       meta: {
         endpoint: 'hodl-waves',
         cached: result.cached,
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: 'mempool.space (sampled)',
         cache: '1h TTL',
       },
@@ -31,3 +33,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/hodl-waves', get);

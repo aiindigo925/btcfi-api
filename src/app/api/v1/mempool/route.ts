@@ -1,10 +1,11 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getMempoolSummary, getMempoolRecent } from '@/lib/bitcoin';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const [summary, recent] = await Promise.all([
       getMempoolSummary(),
-      getMempoolRecent(),
+      getMempoolRecent().catch(() => null), // no answer is null, not an empty list
     ]);
 
     return NextResponse.json({
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
         totalFeeBTC: (summary.total_fee / 100_000_000).toFixed(4),
       },
       feeHistogram: summary.fee_histogram.slice(0, 10),
-      recentTxs: recent.slice(0, 10).map(tx => ({
+      recentTxs: recent && recent.slice(0, 10).map(tx => ({
         txid: tx.txid,
         size: tx.size,
         fee: tx.fee,
@@ -35,3 +36,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/mempool', get);

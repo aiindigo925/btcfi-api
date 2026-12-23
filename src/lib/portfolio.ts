@@ -1,7 +1,8 @@
 /**
- * Wallet Portfolio Analytics — UTXO analysis, balance, age distribution,
- * cost basis, unrealized PnL, dust detection.
+ * Wallet Portfolio Analytics: balance, coins, age and dust, read from the chain.
+ * Cost basis and profit are switched off (OFFERED.market in lib/offer.ts): the old price of a coin is only guessed from its age.
  */
+import { OFFERED } from './offer';
 import { getAddressUtxos, getBtcPrice, type UTXO } from './bitcoin';
 
 const DUST_THRESHOLD = 546; // satoshis
@@ -21,12 +22,14 @@ export interface PortfolioAnalytics {
     eur: number;
   };
   utxoCount: number;
+  /** waiting for a block: no age yet, not in the age list */
+  waitingUtxoCount: number;
   ageDistribution: AgeBucket[];
-  costBasis: {
+  costBasis?: {
     totalSats: number;
     avgEntryPriceUsd: number;
   };
-  unrealizedPnl: {
+  unrealizedPnl?: {
     btc: number;
     usd: number;
     percent: number;
@@ -76,12 +79,11 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
   ]);
 
   const now = Date.now() / 1000;
-  const BLOCKS_PER_DAY = 144;
-  const currentBlockHeight = 0; // We don't know without an API call; use timestamp instead
 
   let totalSats = 0;
   let costBasisSats = 0;
   let dustCount = 0;
+  let waiting = 0;
   let dustValue = 0;
   let largestUtxo: PortfolioAnalytics['largestUtxo'] = null;
 
@@ -90,7 +92,7 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
   for (const utxo of utxos) {
     totalSats += utxo.value;
 
-    // Age estimation from block_time
+    if (!utxo.status.block_time) waiting += 1;
     const blockTime = utxo.status.block_time || now;
     const ageSeconds = Math.max(0, now - blockTime);
     const ageDays = ageSeconds / 86400;
@@ -98,7 +100,7 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
     costBasisSats += Math.round(utxo.value * ratio);
 
     // Age bucket
-    for (let i = 0; i < AGE_RANGES.length; i++) {
+    for (let i = 0; utxo.status.block_time && i < AGE_RANGES.length; i++) {
       if (ageDays < AGE_RANGES[i].maxDays) {
         ageCounts[i].count += 1;
         ageCounts[i].sats += utxo.value;
@@ -136,7 +138,7 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
   const ageDistribution: AgeBucket[] = AGE_RANGES.map((range, i) => ({
     label: range.label,
     count: ageCounts[i].count,
-    totalBtc: Math.round(ageCounts[i].sats / btcPerUnit * 10000) / 10000,
+    totalBtc: ageCounts[i].sats / btcPerUnit,
     percentOfValue: totalSats > 0
       ? Math.round(ageCounts[i].sats / totalSats * 10000) / 100
       : 0,
@@ -145,13 +147,14 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
   return {
     address,
     totalBalance: {
-      btc: Math.round(totalBtc * 10000) / 10000,
+      btc: totalBtc,
       usd: Math.round(currentValueUsd * 100) / 100,
       eur: Math.round(currentValueUsd / price.USD * price.EUR * 100) / 100,
     },
     utxoCount: utxos.length,
+    waitingUtxoCount: waiting,
     ageDistribution,
-    costBasis: {
+    ...(OFFERED.market ? { costBasis: {
       totalSats: costBasisSats,
       avgEntryPriceUsd: Math.round(avgEntryUsd * 100) / 100,
     },
@@ -159,7 +162,7 @@ export async function getPortfolioAnalytics(address: string): Promise<PortfolioA
       btc: Math.round((totalBtc - costBasisBtc) * 10000) / 10000,
       usd: Math.round(unrealizedUsd * 100) / 100,
       percent: Math.round(unrealizedPct * 100) / 100,
-    },
+    } } : {}),
     largestUtxo,
     dustUtxos: dustCount,
     dustValueSats: dustValue,

@@ -6,12 +6,20 @@
 
 import { getRedis, safeGet, safeSet } from './redis';
 import { getAddressUtxos, getAddressInfo, getBtcPrice, type UTXO } from './bitcoin';
-import { getEntityLabel } from './entities';
-import { getAddressRisk } from './intelligence';
 
-const PORTFOLIO_CACHE_TTL = 300; // 5 minutes
 const ANALYTICS_CACHE_TTL = 120; // 2 minutes (lighter cache since heavier compute)
-const PORTFOLIO_KEY_PREFIX = 'portfolio:v2:';
+/**
+ * 2026-12-24: a portfolio belongs to the API key that made it. The hash of that key is part of the name under which it is stored,
+ * so another key cannot even ask for it, whatever user id it sends.
+ * Portfolios from before (`portfolio:v2:<userId>`) had no owner. They are not touched and not readable through the API any more;
+ * scripts/portfolio-old.mjs copies one to the key of its owner after we have checked who he is.
+ */
+const PORTFOLIO_KEY_PREFIX = 'portfolio:v3:';
+export const MAX_ADDRESSES = 100;
+const nameOf = (owner: string, userId: string) => {
+  if (!/^[0-9a-f]{64}$/.test(owner)) throw new Error('portfolio without an owner');
+  return `${owner}:${userId}`;
+};
 
 // ============ TYPES ============
 
@@ -28,61 +36,14 @@ export interface Portfolio {
   updatedAt: string;
 }
 
-export interface AddressAnalytics {
-  address: string;
-  label?: string;
-  balance: {
-    sats: number;
-    btc: number;
-    usd: number;
-  };
-  riskScore: number;
-  riskGrade: string;
-  entity: {
-    name: string;
-    type: string;
-    isExchange: boolean;
-  };
-  utxoCount: number;
-  ageDistribution: {
-    label: string;
-    count: number;
-    sats: number;
-    percent: number;
-  }[];
-  allocation: number; // percentage of total portfolio
-}
-
+interface AgeStep { label: string; count: number; sats: number; percent: number }
+interface Money { sats: number; btc: number; usd: number }
+export interface AddressAnalytics { address: string; label?: string; balance: Money; utxoCount: number; waitingUtxoCount: number; ageDistribution: AgeStep[]; allocation: number }
 export interface PortfolioAnalytics {
-  userId: string;
-  totalAddresses: number;
-  totalBalance: {
-    sats: number;
-    btc: number;
-    usd: number;
-  };
-  aggregateRisk: {
-    score: number;
-    grade: string;
-    pattern: string;
-  };
-  ageDistribution: {
-    label: string;
-    count: number;
-    sats: number;
-    percent: number;
-  }[];
-  entityBreakdown: {
-    name: string;
-    type: string;
-    balanceSats: number;
-    balanceBtc: number;
-    balanceUsd: number;
-    allocationPercent: number;
-    addresses: string[];
-  }[];
-  addresses: AddressAnalytics[];
-  timestamp: string;
+  userId: string; totalAddresses: number; answeredAddresses: number;
+  /** these are not in the numbers below: the source did not answer for them */
+  noAnswer: string[];
+  totalBalance: Money; ageDistribution: AgeStep[]; addresses: AddressAnalytics[]; timestamp: string;
 }
 
 // ============ AGE BUCKETS ============
@@ -105,21 +66,16 @@ const AGE_RANGES: { label: string; maxDays: number }[] = [
  * Create or update a portfolio for a user.
  */
 export async function createPortfolio(
+  owner: string,
   userId: string,
   addresses: string[],
 ): Promise<Portfolio> {
   const redis = getRedis();
-  const key = PORTFOLIO_KEY_PREFIX + userId;
+  const key = PORTFOLIO_KEY_PREFIX + nameOf(owner, userId);
 
-  const existing = await safeGet(key);
-  let existingAddresses: PortfolioAddress[] = [];
-
-  if (existing) {
-    try {
-      const parsed = JSON.parse(existing);
-      existingAddresses = parsed.addresses || [];
-    } catch { /* ignore */ }
-  }
+  // Redis itself, not safeGet: when it does not answer, saving must fail and not write a portfolio without the old addresses
+  const existing = await redis.get<Portfolio>(key);
+  const existingAddresses: PortfolioAddress[] = existing?.addresses ?? [];
 
   const now = new Date().toISOString();
 
@@ -129,6 +85,7 @@ export async function createPortfolio(
 
   for (const addr of addresses) {
     if (!addressSet.has(addr)) {
+      addressSet.add(addr);
       mergedAddresses.push({
         address: addr,
         addedAt: now,
@@ -136,22 +93,24 @@ export async function createPortfolio(
     }
   }
 
+  if (mergedAddresses.length > MAX_ADDRESSES) throw new RangeError('too many addresses');
+
   const portfolio: Portfolio = {
     userId,
     addresses: mergedAddresses,
-    createdAt: existing ? (existing ? JSON.parse(existing).createdAt : now) : now,
+    createdAt: existing?.createdAt ?? now,
     updatedAt: now,
   };
 
-  await safeSet(key, JSON.stringify(portfolio), 31536000);
+  await redis.set(key, JSON.stringify(portfolio), { ex: 31536000 });
   return portfolio;
 }
 
 /**
  * Get a saved portfolio by userId.
  */
-export async function getPortfolio(userId: string): Promise<Portfolio | null> {
-  const key = PORTFOLIO_KEY_PREFIX + userId;
+export async function getPortfolio(owner: string, userId: string): Promise<Portfolio | null> {
+  const key = PORTFOLIO_KEY_PREFIX + nameOf(owner, userId);
   const cached = await safeGet(key);
   if (!cached) return null;
 
@@ -164,203 +123,45 @@ export async function getPortfolio(userId: string): Promise<Portfolio | null> {
 
 // ============ ANALYTICS ============
 
-/**
- * Analyze a single address for portfolio context.
- */
-async function analyzeSingleAddress(
-  address: string,
-  totalPortfolioSats: number,
-): Promise<AddressAnalytics> {
-  const now = Date.now() / 1000;
-
-  const [utxos, info, price, risk] = await Promise.all([
-    getAddressUtxos(address),
-    getAddressInfo(address),
-    getBtcPrice(),
-    getAddressRisk(address).catch(() => null),
-  ]);
-
-  const balanceSats = info.chain_stats.funded_txo_sum - info.chain_stats.spent_txo_sum;
-  const balanceBtc = balanceSats / 1e8;
-  const balanceUsd = balanceBtc * price.USD;
-
-  // Entity lookup
-  const entity = getEntityLabel(address);
-  const isExchange = entity?.type === 'exchange';
-
-  // Age distribution
-  const ageCounts = AGE_RANGES.map(() => ({ count: 0, sats: 0 }));
-  for (const utxo of utxos) {
-    const blockTime = utxo.status.block_time || now;
-    const ageDays = Math.max(0, (now - blockTime) / 86400);
-    for (let i = 0; i < AGE_RANGES.length; i++) {
-      if (ageDays < AGE_RANGES[i].maxDays) {
-        ageCounts[i].count += 1;
-        ageCounts[i].sats += utxo.value;
-        break;
-      }
-    }
+/** Coins by age. A coin that waits for a block has no age and is not in here (it was shown as "younger than a day"). */
+function ages(utxos: UTXO[]): AgeStep[] {
+  const now = Date.now() / 1000, steps = AGE_RANGES.map((r) => ({ label: r.label, count: 0, sats: 0, percent: 0 }));
+  for (const u of utxos) {
+    if (!u.status.block_time) continue;
+    const step = steps[AGE_RANGES.findIndex((r) => Math.max(0, (now - u.status.block_time!) / 86400) < r.maxDays)];
+    step.count++; step.sats += u.value;
   }
-
-  const ageDistribution = AGE_RANGES.map((range, i) => ({
-    label: range.label,
-    count: ageCounts[i].count,
-    sats: ageCounts[i].sats,
-    percent: balanceSats > 0
-      ? Math.round(ageCounts[i].sats / balanceSats * 10000) / 100
-      : 0,
-  }));
-
-  return {
-    address,
-    label: entity?.entity,
-    balance: { sats: balanceSats, btc: Math.round(balanceBtc * 10000) / 10000, usd: Math.round(balanceUsd * 100) / 100 },
-    riskScore: risk?.riskScore ?? 0,
-    riskGrade: risk?.riskGrade ?? 'N/A',
-    entity: {
-      name: entity?.entity ?? 'Unknown',
-      type: entity?.type ?? 'unknown',
-      isExchange,
-    },
-    utxoCount: utxos.length,
-    ageDistribution,
-    allocation: totalPortfolioSats > 0
-      ? Math.round(balanceSats / totalPortfolioSats * 10000) / 100
-      : 0,
-  };
+  const all = steps.reduce((s, x) => s + x.sats, 0);
+  return steps.map((x) => ({ ...x, percent: all ? Math.round(x.sats / all * 10000) / 100 : 0 }));
 }
 
-/**
- * Full portfolio analytics across all addresses.
- */
-export async function analyzePortfolio(userId: string): Promise<PortfolioAnalytics | null> {
-  const portfolio = await getPortfolio(userId);
+/** All addresses of a portfolio. 2026-12-24: without invented owners and without a risk grade ("no answer" counted as "A, low risk"). */
+export async function analyzePortfolio(owner: string, userId: string): Promise<PortfolioAnalytics | null> {
+  const portfolio = await getPortfolio(owner, userId);
   if (!portfolio || portfolio.addresses.length === 0) return null;
 
-  // Check analytics cache
-  const analyticsKey = `portfolio:analytics:${userId}`;
-  const cached = await safeGet(analyticsKey);
-  if (cached) {
-    try { return JSON.parse(cached); } catch { /* fall through */ }
-  }
+  const key = `portfolio:analytics:v4:${nameOf(owner, userId)}:${portfolio.updatedAt}`, cached = await safeGet(key);
+  if (cached) { try { return JSON.parse(cached); } catch { /* ask again */ } }
 
   const price = await getBtcPrice();
-
-  // First pass: get balances for all addresses to compute allocation %
-  const addressResults: AddressAnalytics[] = [];
-  let totalSats = 0;
-
-  // Quick balance pass
-  const balances = await Promise.allSettled(
-    portfolio.addresses.map(async (a) => {
-      const info = await getAddressInfo(a.address);
-      return info.chain_stats.funded_txo_sum - info.chain_stats.spent_txo_sum;
-    }),
-  );
-
-  for (const result of balances) {
-    if (result.status === 'fulfilled') {
-      totalSats += result.value;
-    }
-  }
-
-  // Full analysis pass
-  const analysisResults = await Promise.allSettled(
-    portfolio.addresses.map(async (a) => {
-      return analyzeSingleAddress(a.address, totalSats);
-    }),
-  );
-
-  for (const result of analysisResults) {
-    if (result.status === 'fulfilled') {
-      addressResults.push(result.value);
-    }
-  }
-
-  // Sort by balance descending
-  addressResults.sort((a, b) => b.balance.sats - a.balance.sats);
-
-  // Aggregate age distribution
-  const aggregatedAge = AGE_RANGES.map((range, i) => {
-    let count = 0;
-    let sats = 0;
-    for (const addr of addressResults) {
-      count += addr.ageDistribution[i].count;
-      sats += addr.ageDistribution[i].sats;
-    }
-    return {
-      label: range.label,
-      count,
-      sats,
-      percent: totalSats > 0 ? Math.round(sats / totalSats * 10000) / 100 : 0,
-    };
-  });
-
-  // Aggregate risk (weighted average by balance)
-  let weightedRiskSum = 0;
-  let weightedCount = 0;
-  for (const addr of addressResults) {
-    if (addr.balance.sats > 0) {
-      weightedRiskSum += addr.riskScore * addr.balance.sats;
-      weightedCount += addr.balance.sats;
-    }
-  }
-  const aggregateScore = weightedCount > 0 ? Math.round(weightedRiskSum / weightedCount) : 0;
-  const aggregateGrade = aggregateScore <= 15 ? 'A' : aggregateScore <= 30 ? 'B' : aggregateScore <= 50 ? 'C' : aggregateScore <= 70 ? 'D' : 'F';
-  const aggregatePattern = aggregateScore <= 30 ? 'low_risk_portfolio' : aggregateScore <= 50 ? 'moderate_risk_portfolio' : 'elevated_risk_portfolio';
-
-  // Entity breakdown
-  const entityMap = new Map<string, {
-    name: string;
-    type: string;
-    balanceSats: number;
-    addresses: string[];
-  }>();
-
-  for (const addr of addressResults) {
-    const entityKey = addr.entity.name;
-    const existing = entityMap.get(entityKey);
-    if (existing) {
-      existing.balanceSats += addr.balance.sats;
-      existing.addresses.push(addr.address);
-    } else {
-      entityMap.set(entityKey, {
-        name: addr.entity.name,
-        type: addr.entity.type,
-        balanceSats: addr.balance.sats,
-        addresses: [addr.address],
-      });
-    }
-  }
-
-  const entityBreakdown = Array.from(entityMap.values())
-    .map(e => ({
-      ...e,
-      balanceBtc: Math.round(e.balanceSats / 1e8 * 10000) / 10000,
-      balanceUsd: Math.round(e.balanceSats / 1e8 * price.USD * 100) / 100,
-      allocationPercent: totalSats > 0 ? Math.round(e.balanceSats / totalSats * 10000) / 100 : 0,
-    }))
-    .sort((a, b) => b.balanceSats - a.balanceSats);
-
-  const analytics: PortfolioAnalytics = {
-    userId,
-    totalAddresses: addressResults.length,
-    totalBalance: {
-      sats: totalSats,
-      btc: Math.round(totalSats / 1e8 * 10000) / 10000,
-      usd: Math.round(totalSats / 1e8 * price.USD * 100) / 100,
-    },
-    aggregateRisk: {
-      score: aggregateScore,
-      grade: aggregateGrade,
-      pattern: aggregatePattern,
-    },
-    ageDistribution: aggregatedAge,
-    entityBreakdown,
-    addresses: addressResults,
+  const money = (sats: number): Money => ({ sats, btc: sats / 1e8, usd: Math.round(sats / 1e8 * price.USD * 100) / 100 });
+  const asked = await Promise.allSettled(portfolio.addresses.map(async (a) => {
+    const [utxos, info] = await Promise.all([getAddressUtxos(a.address), getAddressInfo(a.address)]);
+    return { a, utxos, sats: info.chain_stats.funded_txo_sum - info.chain_stats.spent_txo_sum };
+  }));
+  const got = asked.flatMap((r) => (r.status === 'fulfilled' ? [r.value] : []));
+  if (!got.length) throw new Error('no address answered');
+  const total = got.reduce((s, g) => s + g.sats, 0);
+  const result: PortfolioAnalytics = {
+    userId, totalAddresses: portfolio.addresses.length, answeredAddresses: got.length,
+    noAnswer: portfolio.addresses.filter((_, i) => asked[i].status === 'rejected').map((a) => a.address),
+    totalBalance: money(total), ageDistribution: ages(got.flatMap((g) => g.utxos)),
+    addresses: got.map(({ a, utxos, sats }) => ({
+      address: a.address, label: a.label, balance: money(sats), utxoCount: utxos.length, waitingUtxoCount: utxos.filter((u) => !u.status.confirmed).length,
+      ageDistribution: ages(utxos), allocation: total ? Math.round(sats / total * 10000) / 100 : 0,
+    })).sort((x, y) => y.balance.sats - x.balance.sats),
     timestamp: new Date().toISOString(),
   };
-
-  await safeSet(analyticsKey, JSON.stringify(analytics), ANALYTICS_CACHE_TTL);
-  return analytics;
+  if (!result.noAnswer.length) await safeSet(key, JSON.stringify(result), ANALYTICS_CACHE_TTL);
+  return result;
 }

@@ -5,7 +5,7 @@
  * Keys are stored in Upstash Redis as hashes with usage counters.
  *
  * Redis key schema:
- *   apikey:{key_hash}     — Hash: { key, tier, label, created, expires, active }
+ *   apikey:{key_hash}     — Hash: { preview, tier, label, created, expires, active } (rows from before 2026-12-24 also hold `key`)
  *   apikey:{key_hash}:usage:{date} — Hash: { endpoint: count, ... }
  *   apikey:{key_hash}:daily:{date} — String: total count for the day
  *   apikey:index          — Set of all active key hashes
@@ -32,7 +32,7 @@ async function sha256Hex(input: string): Promise<string> {
 export type ApiKeyTier = 'free' | 'pro' | 'enterprise';
 
 export interface ApiKeyInfo {
-  key: string;          // full key with prefix (btcfi_xxx...)
+  key: string;          // preview only (btcfi_xxxxx...yyyy); the key itself is shown once, when it is made
   keyHash: string;      // SHA256 hash used as Redis key
   tier: ApiKeyTier;
   label: string;
@@ -98,6 +98,10 @@ export async function hashKey(key: string): Promise<string> {
   return await sha256Hex(key);
 }
 
+export const keyPreview = (key: string) => `${key.slice(0, 11)}...${key.slice(-4)}`;
+/** The client gives 'true' back as true, so `!== 'true'` refused every key (found 2026-12-24). */
+const isOn = (v: unknown) => String(v) === 'true';
+
 // ============ KEY CRUD ============
 
 /**
@@ -117,7 +121,7 @@ export async function createApiKey(
     : null;
 
   const data = {
-    key, // stored for admin retrieval (key hash is the Redis key)
+    preview: keyPreview(key), // 2026-12-24: the key itself is not stored any more, only its hash (the name of this row)
     tier,
     label,
     created: now,
@@ -131,7 +135,7 @@ export async function createApiKey(
   await redis.sadd('apikey:index', keyHash);
 
   return {
-    key,
+    key: keyPreview(key),
     keyHash,
     tier,
     label,
@@ -147,7 +151,7 @@ export async function createApiKey(
 export async function validateApiKey(
   key: string
 ): Promise<{ valid: boolean; info?: ApiKeyInfo; error?: string }> {
-  if (!key || !key.startsWith('btcfi_')) {
+  if (!key || !/^btcfi_[0-9a-f]{32}$/.test(key)) {
     return { valid: false, error: 'Invalid key format' };
   }
 
@@ -163,26 +167,26 @@ export async function validateApiKey(
   // Fetch key info
   const info = await redis.hgetall(`apikey:${keyHash}`) as Record<string, string>;
 
-  if (!info || !info.key) {
+  if (!info || !Object.hasOwn(TIER_CONFIGS, String(info.tier))) {
     return { valid: false, error: 'Key not found' };
   }
 
-  if (info.active !== 'true') {
+  if (!isOn(info.active)) {
     return { valid: false, error: 'Key is inactive' };
   }
 
   // Check expiration
-  if (info.expires && new Date(info.expires) < new Date()) {
+  if (info.expires && !(new Date(info.expires) > new Date())) {
     return { valid: false, error: 'Key has expired' };
   }
 
   return {
     valid: true,
     info: {
-      key: info.key,
+      key: keyPreview(key),
       keyHash,
       tier: info.tier as ApiKeyTier,
-      label: info.label,
+      label: String(info.label ?? ''),
       created: info.created,
       expires: info.expires || null,
       active: true,
@@ -211,15 +215,15 @@ export async function listApiKeys(): Promise<ApiKeyInfo[]> {
   const keys: ApiKeyInfo[] = [];
   for (const hash of keyHashes) {
     const info = await redis.hgetall(`apikey:${hash}`) as Record<string, string>;
-    if (info && info.key) {
+    if (info && info.tier) {
       keys.push({
-        key: info.key,
+        key: info.preview || (info.key ? keyPreview(String(info.key)) : ''),
         keyHash: hash,
         tier: info.tier as ApiKeyTier,
         label: info.label,
         created: info.created,
         expires: info.expires || null,
-        active: info.active === 'true',
+        active: isOn(info.active),
       });
     }
   }
@@ -237,28 +241,21 @@ function getToday(): string {
 }
 
 /**
- * Track API usage: increment counters for today.
- * Called on every request that uses an API key.
+ * Take one call from today's quota, in one atomic step (2026-12-24). It was "read, then count later", so many calls at the same
+ * moment all saw the old number and got through. A batch counts as many calls as it has items. Throws when Redis does not answer.
  */
-export async function trackUsage(
-  keyHash: string,
-  endpoint: string
-): Promise<void> {
+export async function takeQuota(keyHash: string, tier: ApiKeyTier, endpoint: string, calls = 1): Promise<{ allowed: boolean; remaining: number; usedToday: number }> {
   const redis = getRedis();
   const today = getToday();
-
-  // Normalize endpoint to first 2 segments (e.g., /api/v1/fees → /api/v1/fees)
-  const normalizedEndpoint = endpoint.split('?')[0]; // strip query params
-
-  // Increment per-endpoint counter for today
-  await redis.hincrby(`apikey:${keyHash}:usage:${today}`, normalizedEndpoint, 1);
-
-  // Increment daily total counter
-  await redis.incr(`apikey:${keyHash}:daily:${today}`);
-
-  // Set TTL on daily keys (31 days retention)
-  await redis.expire(`apikey:${keyHash}:daily:${today}`, 31 * 86400);
-  await redis.expire(`apikey:${keyHash}:usage:${today}`, 31 * 86400);
+  const limit = TIER_CONFIGS[tier].dailyLimit;
+  const used = Number(await redis.eval(
+    `local n = tonumber(redis.call('GET', KEYS[1]) or '0')
+     if tonumber(ARGV[1]) >= 0 and n + tonumber(ARGV[4]) > tonumber(ARGV[1]) then return -1 - n end
+     n = redis.call('INCRBY', KEYS[1], ARGV[4]); redis.call('EXPIRE', KEYS[1], ARGV[2])
+     redis.call('HINCRBY', KEYS[2], ARGV[3], ARGV[4]); redis.call('EXPIRE', KEYS[2], ARGV[2])
+     return n`,
+    [`apikey:${keyHash}:daily:${today}`, `apikey:${keyHash}:usage:${today}`], [limit === Infinity ? -1 : limit, 31 * 86400, endpoint.slice(0, 200), calls]));
+  return used < 0 ? { allowed: false, remaining: Math.max(0, limit + used + 1), usedToday: -used - 1 } : { allowed: true, remaining: limit === Infinity ? Infinity : limit - used, usedToday: used };
 }
 
 /**

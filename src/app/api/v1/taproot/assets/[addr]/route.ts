@@ -2,13 +2,15 @@
  * Taproot Assets by Address
  * GET /api/v1/taproot/assets/:addr
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTaprootAssets } from '@/lib/taproot-assets';
 import { isValidBitcoinAddress } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   _request: NextRequest,
   { params }: { params: Promise<{ addr: string }> },
 ) {
@@ -28,7 +30,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'taproot-assets',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: 'TAP indexers',
       },
     });
@@ -43,3 +45,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/taproot/assets/[addr]', get);

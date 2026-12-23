@@ -24,16 +24,3 @@ export const RATE_LIMITS = {
 } as const;
 
 export type SignerTier = keyof typeof RATE_LIMITS;
-
-/**
- * Get rate limit tier for a request based on headers.
- * Returns 'paid' if X-Payment header is present, otherwise 'free'.
- * The 'signed' tier has been removed — unsigned requests without
- * X-Payment are always free tier.
- */
-export function getRateLimitTier(headers: Headers): SignerTier {
-  // Paid requests (x402) → unlimited
-  if (headers.get('X-Payment') || headers.get('x-payment')) return 'paid';
-  // Default → free
-  return 'free';
-}

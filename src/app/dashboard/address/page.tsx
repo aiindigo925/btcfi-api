@@ -8,7 +8,7 @@ const BTC_REGEX = /^(bc1|[13])[a-zA-HJ-NP-Z0-9]{25,62}$/;
 export default function AddressPage() {
   const [addr, setAddr] = useState('');
   const [data, setData] = useState<any>(null);
-  const [risk, setRisk] = useState<any>(null);
+  const [activity, setActivity] = useState<any>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -22,20 +22,20 @@ export default function AddressPage() {
       return;
     }
 
-    setLoading(true); setError(''); setData(null); setRisk(null);
+    setLoading(true); setError(''); setData(null); setActivity(null);
     try {
-      const [addrRes, riskRes] = await Promise.all([
+      const [addrRes, activityRes] = await Promise.all([
         fetch(`${API}/api/v1/address/${trimmed}`).then(r => {
           if (!r.ok) throw new Error(`Address lookup failed (${r.status})`);
           return r.json();
         }),
-        fetch(`${API}/api/v1/intelligence/risk/${trimmed}`).then(r => {
+        fetch(`${API}/api/v1/intelligence/activity/${trimmed}`).then(r => {
           if (!r.ok) return null;
           return r.json();
         }).catch(() => null),
       ]);
       setData(addrRes);
-      setRisk(riskRes);
+      setActivity(activityRes);
     } catch (e: any) {
       setError(e.message || 'Failed to look up address');
     }
@@ -57,13 +57,13 @@ export default function AddressPage() {
         />
         <button onClick={lookup} disabled={loading}
           style={{ background: '#f7931a', color: '#000', border: 'none', borderRadius: '6px', padding: '10px 20px', fontWeight: 600, fontFamily: 'inherit', cursor: 'pointer' }}>
-          {loading ? '...' : 'Analyze'}
+          {loading ? '...' : 'Look up'}
         </button>
       </div>
 
       {loading && (
         <div style={{ ...card, textAlign: 'center', padding: '24px' }}>
-          <div style={{ color: '#f7931a', fontSize: '13px' }}>Analyzing address...</div>
+          <div style={{ color: '#f7931a', fontSize: '13px' }}>Looking up...</div>
         </div>
       )}
 
@@ -77,11 +77,11 @@ export default function AddressPage() {
         <>
           <div style={card}>
             <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>BALANCE</div>
-            <div style={{ fontSize: '24px', fontWeight: 600, color: '#f7931a' }}>{data.balance?.confirmed?.btc || '0'} BTC</div>
-            <div style={{ color: '#888', marginTop: '4px' }}>{data.balance?.confirmed?.usd || '$0'}</div>
+            <div style={{ fontSize: '24px', fontWeight: 600, color: '#f7931a' }}>{data.balance?.confirmed?.btc ?? '—'} BTC</div>
+            <div style={{ color: '#888', marginTop: '4px' }}>${data.balance?.confirmed?.usd ?? '—'}</div>
             {data.balance?.pending?.sats > 0 && (
               <div style={{ color: '#fbbf24', marginTop: '4px', fontSize: '12px' }}>
-                Pending: {data.balance.pending.btc} BTC ({data.balance.pending.usd})
+                Pending: {data.balance.pending.btc} BTC (${data.balance.pending.usd})
               </div>
             )}
           </div>
@@ -101,23 +101,12 @@ export default function AddressPage() {
             </div>
           </div>
 
-          {risk?.data && (
+          {activity?.data && (
             <div style={card}>
-              <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>RISK SCORE</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                <div style={{ fontSize: '28px', fontWeight: 700, color: (risk.data.riskScore || 0) < 30 ? '#4ade80' : (risk.data.riskScore || 0) < 70 ? '#fbbf24' : '#ef4444' }}>
-                  {risk.data.riskScore || 0}
-                </div>
-                <div>
-                  <div style={{ color: '#fff' }}>Grade {risk.data.riskGrade || '?'} — {risk.data.summary?.split('.')[0] || 'Unknown'}</div>
-                  <div style={{ height: '6px', width: '200px', background: '#1a1a1a', borderRadius: '3px', marginTop: '4px' }}>
-                    <div style={{
-                      height: '100%', borderRadius: '3px', width: `${risk.data.riskScore || 0}%`,
-                      background: (risk.data.riskScore || 0) < 30 ? '#4ade80' : (risk.data.riskScore || 0) < 70 ? '#fbbf24' : '#ef4444',
-                    }} />
-                  </div>
-                </div>
-              </div>
+              <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px' }}>UNSPENT OUTPUTS</div>
+              <div style={{ color: '#fff', fontSize: '18px', fontWeight: 600 }}>{activity.data.utxoCount}</div>
+              <div style={{ color: '#888', fontSize: '12px', marginTop: '4px' }}>{activity.data.dustUtxoCount} of them with 546 sats or less · {activity.data.waitingTxCount} transactions waiting for a block</div>
+              <a href={`/safe?addr=${encodeURIComponent(data.address || addr.trim())}`} style={{ color: '#f7931a', fontSize: '12px', textDecoration: 'none', display: 'inline-block', marginTop: '8px' }}>What 8 plain rules see →</a>
             </div>
           )}
         </>

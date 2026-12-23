@@ -12,30 +12,14 @@
 
 import { createHmac, randomBytes } from 'crypto';
 import { getRedis } from './redis';
+import { checkOutsideUrl, postOutside } from './safe-post';
 
 // ============ SSRF PROTECTION ============
 
 /**
- * Validate a webhook URL to prevent SSRF attacks.
- * Blocks non-HTTPS, localhost, private IPs, and metadata endpoints.
+ * The rules are in safe-post.ts: here for the address, and again at the moment of sending for where its name leads.
  */
-export function validateWebhookUrl(url: string): { valid: boolean; error?: string } {
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol !== 'https:') return { valid: false, error: 'Only HTTPS URLs allowed' };
-    const hostname = parsed.hostname;
-    // Block internal/private IPs
-    if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1')
-      return { valid: false, error: 'Internal URLs not allowed' };
-    if (hostname.startsWith('10.') || hostname.startsWith('192.168.') || hostname.startsWith('172.'))
-      return { valid: false, error: 'Private IP ranges not allowed' };
-    if (hostname === '169.254.169.254')
-      return { valid: false, error: 'Metadata endpoint not allowed' };
-    return { valid: true };
-  } catch {
-    return { valid: false, error: 'Invalid URL' };
-  }
-}
+export const validateWebhookUrl = checkOutsideUrl;
 import {
   getBtcPrice,
   getRecommendedFees,
@@ -58,6 +42,7 @@ export interface Webhook {
   url: string;
   triggers: WebhookTrigger[];
   secret: string;
+  /** hash of the owner's API key (2026-12-24: was the key itself) */
   apiKey: string;
   createdAt: string;
   lastFiredAt?: string;
@@ -208,9 +193,9 @@ export async function fireWebhook(
   webhook: Webhook,
   event: string,
   data: Record<string, unknown>,
+  attempts = 3,
 ): Promise<{ success: boolean; status?: number; error?: string }> {
   const redis = getRedis();
-  const MAX_ATTEMPTS = 3;
   const TIMEOUT_MS = 10_000;
 
   // SSRF protection — validate URL before fetching
@@ -232,27 +217,17 @@ export async function fireWebhook(
   const signedJson = JSON.stringify(payload);
 
   let lastError = '';
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+  for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), TIMEOUT_MS);
+      const status = await postOutside(webhook.url, signedJson, {
+        'Content-Type': 'application/json',
+        'X-Webhook-ID': webhook.id,
+        'X-Webhook-Signature': payload.signature,
+        'X-Webhook-Event': event,
+        'X-Webhook-Delivery': `${webhook.id}_${Date.now()}`,
+      }, TIMEOUT_MS);
 
-      const res = await fetch(webhook.url, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Webhook-ID': webhook.id,
-          'X-Webhook-Signature': payload.signature,
-          'X-Webhook-Event': event,
-          'X-Webhook-Delivery': `${webhook.id}_${Date.now()}`,
-        },
-        body: signedJson,
-        signal: controller.signal,
-      });
-
-      clearTimeout(timeout);
-
-      if (res.ok) {
+      if (status >= 200 && status < 300) {
         // Update webhook stats
         const now = new Date().toISOString();
         const existingWebhook = await getWebhookById(webhook.id);
@@ -269,21 +244,22 @@ export async function fireWebhook(
           }
         }
 
-        return { success: true, status: res.status };
+        return { success: true, status };
       }
 
-      lastError = `HTTP ${res.status}`;
+      lastError = `HTTP ${status}`;
     } catch (err: unknown) {
-      lastError = err instanceof Error ? err.message : String(err);
+      console.error('[webhooks] not delivered:', err instanceof Error ? err.message : err);
+      lastError = 'The address could not be reached'; // no details: they would tell what is behind it
     }
 
     // Exponential backoff between attempts (1s, 2s)
-    if (attempt < MAX_ATTEMPTS) {
+    if (attempt < attempts) {
       await new Promise((resolve) => setTimeout(resolve, 1000 * attempt));
     }
   }
 
-  return { success: false, error: `Failed after ${MAX_ATTEMPTS} attempts: ${lastError}` };
+  return { success: false, error: `Failed after ${attempts} attempts: ${lastError}` };
 }
 
 // ============ TRIGGER EVALUATION ============
@@ -336,8 +312,8 @@ export async function evaluateTriggers(): Promise<{
   const prevFeeAvgRaw = await redis.get<string>(PREV_FEE_AVG_KEY);
   const prevFeeAvg = prevFeeAvgRaw ? parseFloat(prevFeeAvgRaw) : fees.fastestFee;
 
-  // Calculate 24h average fee (approximation: use current fees if no history)
-  const feeAvg24h = prevFeeAvg > 0 ? (prevFeeAvg + fees.fastestFee) / 2 : fees.fastestFee;
+  // The mean of the last reading and this one. Not an average of a day; it would need stored readings. Nothing starts this today
+  const feeMean = prevFeeAvg > 0 ? (prevFeeAvg + fees.fastestFee) / 2 : fees.fastestFee;
 
   // Get all webhook IDs from index
   const webhookIds = await redis.smembers(WEBHOOK_INDEX_KEY);
@@ -355,6 +331,7 @@ export async function evaluateTriggers(): Promise<{
   }
 
   // Evaluate each webhook's triggers
+  const jobs: { webhook: Webhook; event: Parameters<typeof fireWebhook>[1]; data: Record<string, unknown> }[] = [];
   for (const webhook of allWebhooks) {
     for (const trigger of webhook.triggers) {
       let shouldFire = false;
@@ -380,40 +357,42 @@ export async function evaluateTriggers(): Promise<{
           break;
         }
         case 'price_above': {
-          const threshold = trigger.threshold ?? 100000;
+          const threshold = trigger.threshold;
+          if (threshold === undefined) break; // was 100000, a price nobody asked for
           if (prevPrice > 0 && prevPrice < threshold && price.USD >= threshold) {
             shouldFire = true;
             eventData = {
               price_usd: price.USD,
               threshold_usd: threshold,
               previous_price_usd: prevPrice,
-              signal: 'bullish_breakout',
+              signal: 'price_above',
             };
           }
           // Also fire if price is above and no previous (first evaluation)
           break;
         }
         case 'price_below': {
-          const threshold = trigger.threshold ?? 90000;
+          const threshold = trigger.threshold;
+          if (threshold === undefined) break;
           if (prevPrice > 0 && prevPrice > threshold && price.USD <= threshold) {
             shouldFire = true;
             eventData = {
               price_usd: price.USD,
               threshold_usd: threshold,
               previous_price_usd: prevPrice,
-              signal: 'bearish_breakdown',
+              signal: 'price_below',
             };
           }
           break;
         }
         case 'fee_spike': {
           const threshold = trigger.threshold ?? 2; // multiplier (2x average)
-          if (feeAvg24h > 0 && fees.fastestFee > feeAvg24h * threshold) {
+          if (feeMean > 0 && fees.fastestFee > feeMean * threshold) {
             shouldFire = true;
             eventData = {
               current_fee: fees.fastestFee,
-              average_fee_24h: feeAvg24h,
-              multiplier: (fees.fastestFee / feeAvg24h).toFixed(2),
+              mean_of_last_two_readings: feeMean,
+              multiplier: (fees.fastestFee / feeMean).toFixed(2),
               signal: 'fee_spike',
               all_fees: fees,
             };
@@ -435,15 +414,17 @@ export async function evaluateTriggers(): Promise<{
       }
 
       if (shouldFire) {
-        const result = await fireWebhook(webhook, trigger.type, eventData);
-        results.push({
-          webhook_id: webhook.id,
-          event: trigger.type,
-          success: result.success,
-          error: result.error,
-        });
+        jobs.push({ webhook, event: trigger.type, data: eventData });
       }
     }
+  }
+
+  // 5 at a time and one try each: one slow address must not hold up all the others
+  for (let i = 0; i < jobs.length; i += 5) {
+    results.push(...await Promise.all(jobs.slice(i, i + 5).map(async (j) => {
+      const r = await fireWebhook(j.webhook, j.event, j.data, 1);
+      return { webhook_id: j.webhook.id, event: j.event as string, success: r.success, error: r.error };
+    })));
   }
 
   // Update previous state
@@ -484,24 +465,24 @@ export async function testFireWebhook(
       txid: '0000000000000000000000000000000000000000000000000000000000000000',
       amount_btc: '25.00000000',
       amount_usd: '2500000.00',
-      signal: 'buy',
+      signal: 'whale_detected',
       note: 'Test webhook payload',
     },
     price_above: {
       price_usd: 150000,
       threshold_usd: 100000,
-      signal: 'bullish_breakout',
+      signal: 'price_above',
       note: 'Test webhook payload',
     },
     price_below: {
       price_usd: 80000,
       threshold_usd: 90000,
-      signal: 'bearish_breakdown',
+      signal: 'price_below',
       note: 'Test webhook payload',
     },
     fee_spike: {
       current_fee: 150,
-      average_fee_24h: 30,
+      mean_of_last_two_readings: 30,
       multiplier: '5.00',
       signal: 'fee_spike',
       note: 'Test webhook payload',

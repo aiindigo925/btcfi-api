@@ -2,10 +2,12 @@
  * Mempool Intelligence — Fee bands, congestion, RBF, large tx alerts.
  * GET /api/v1/intelligence/mempool-intel
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getMempoolIntel } from '@/lib/mempool-intel';
 
-export async function GET() {
+async function get() {
   try {
     const result = await getMempoolIntel();
 
@@ -14,7 +16,7 @@ export async function GET() {
       data: result,
       meta: {
         endpoint: 'mempool-intelligence',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: 'mempool.space',
         cache: '30s TTL',
       },
@@ -30,3 +32,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/mempool-intel', get);

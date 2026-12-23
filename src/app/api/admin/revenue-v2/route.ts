@@ -4,6 +4,7 @@
  * Auth via X-Admin-Key header.
  */
 
+import { sameSecret } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRevenueStatsV2 } from '@/lib/revenue';
 
@@ -17,7 +18,7 @@ export async function GET(request: NextRequest) {
     || (request.headers.get('Authorization') || '').replace('Bearer ', '')
     || '';
 
-  if (!ADMIN_KEY || adminKey !== ADMIN_KEY) {
+  if (!sameSecret(adminKey, ADMIN_KEY)) {
     return NextResponse.json(
       { success: false, error: 'Unauthorized. Set ADMIN_API_KEY env var and pass as Bearer token.' },
       { status: 401 }

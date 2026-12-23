@@ -4,11 +4,12 @@
  *
  * Returns an SVG image of the address connection graph.
  */
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getGraph, type GraphData } from '@/lib/address-graph';
 import { isValidBitcoinAddress, ERRORS, sanitizeInt } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ addr: string }> },
 ) {
@@ -31,7 +32,7 @@ export async function GET(
       status: 200,
       headers: {
         'Content-Type': 'image/svg+xml',
-        'Cache-Control': 'public, max-age=600',
+        'Cache-Control': 'private, no-store',
       },
     });
   } catch {
@@ -96,12 +97,7 @@ function renderGraphSvg(graph: GraphData, rootAddr: string): string {
     const to = nodePositions.get(edge.to);
     if (!from || !to) continue;
 
-    const color = edge.method === 'common_input' ? '#4a9eff'
-      : edge.method === 'entity_label' ? '#ff9a4a'
-      : edge.method === 'change_detection' ? '#4aff9a'
-      : '#9a4aff';
-
-    const opacity = Math.max(0.3, edge.confidence);
+    const color = '#4a9eff', opacity = 0.7;
     parts.push(`<line x1="${from.x}" y1="${from.y}" x2="${to.x}" y2="${to.y}" stroke="${color}" stroke-opacity="${opacity}" stroke-width="1.5"/>`);
   }
 
@@ -112,34 +108,20 @@ function renderGraphSvg(graph: GraphData, rootAddr: string): string {
 
     const isRoot = node.address === rootAddr;
     const radius = isRoot ? 12 : 8;
-    const fill = node.entity ? '#f7931a' : '#4a9eff';
+    const fill = isRoot ? '#f7931a' : '#4a9eff';
     const stroke = isRoot ? '#fff' : '#333';
     const strokeWidth = isRoot ? 2 : 1;
 
     parts.push(`<circle cx="${pos.x}" cy="${pos.y}" r="${radius}" fill="${fill}" stroke="${stroke}" stroke-width="${strokeWidth}"/>`);
 
     // Label
-    const label = node.entity || `${node.address.slice(0, 8)}...`;
+    const label = `${node.address.slice(0, 8)}...`;
     const labelY = pos.y + radius + 14;
-    const labelColor = node.entity ? '#f7931a' : '#888';
+    const labelColor = '#888';
     parts.push(`<text x="${pos.x}" y="${labelY}" text-anchor="middle" fill="${labelColor}" font-family="monospace" font-size="9">${escapeXml(label)}</text>`);
   }
 
-  // Legend
-  const legendY = height - 50;
-  parts.push(`<text x="16" y="${legendY}" fill="#888" font-family="monospace" font-size="10" font-weight="bold">Legend</text>`);
-  const legends = [
-    { color: '#4a9eff', label: 'Common Input' },
-    { color: '#ff9a4a', label: 'Entity Label' },
-    { color: '#4aff9a', label: 'Change Detection' },
-    { color: '#9a4aff', label: 'Temporal' },
-  ];
-  legends.forEach((l, i) => {
-    const lx = 16 + i * 170;
-    const ly = legendY + 16;
-    parts.push(`<circle cx="${lx}" cy="${ly}" r="5" fill="${l.color}"/>`);
-    parts.push(`<text x="${lx + 12}" y="${ly + 4}" fill="#888" font-family="monospace" font-size="9">${l.label}</text>`);
-  });
+  parts.push(`<text x="16" y="${height - 24}" fill="#888" font-family="monospace" font-size="9">A line: inputs of the same transaction. They may belong to the same owner; joint payments (CoinJoin) break this rule.</text>`);
 
   parts.push('</svg>');
   return parts.join('\n');
@@ -148,3 +130,5 @@ function renderGraphSvg(graph: GraphData, rootAddr: string): string {
 function escapeXml(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
+
+export const GET = locked('/api/v1/intelligence/graph/[addr]/svg', get);

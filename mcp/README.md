@@ -1,106 +1,69 @@
-# @aiindigo/btcfi-mcp
+# BTCFi MCP server
 
-MCP server for BTCFi API — Bitcoin + BTCFi data for AI agents via x402 micropayments.
+Bitcoin data for AI agents: fees, blocks, addresses, transactions, simple reads of addresses and Lightning. 25 tools.
 
-27 tools for Bitcoin blockchain data, AI-powered intelligence, security analysis, Solv Protocol BTCFi data, ZK proofs, and real-time streams.
+## Use it (hosted, nothing to install)
 
-## Quick Start
-
-### Claude Desktop
-
-Add to your Claude Desktop config (`~/Library/Application Support/Claude/claude_desktop_config.json` on Mac, `%APPDATA%\Claude\claude_desktop_config.json` on Windows):
+Address: `https://btcfi.aiindigo.com/api/mcp` (Streamable HTTP)
 
 ```json
 {
   "mcpServers": {
     "btcfi": {
-      "command": "npx",
-      "args": ["@aiindigo/btcfi-mcp"],
-      "env": {
-        "EVM_PRIVATE_KEY": "your-base-wallet-private-key",
-        "PAYMENT_NETWORK": "base"
-      }
+      "type": "http",
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "headers": { "X-API-Key": "your BTCFi API key" }
     }
   }
 }
 ```
 
-Or with Solana (NLx402 — zero fees):
+- Two tools are free and need no key: `btcfi_health` and `btcfi_api_index`. Limit per visitor: 10 calls a minute and 200 a day.
+- All other tools need a BTCFi API key, in the header `X-API-Key` or as `Authorization: Bearer`. The daily limit of the plan of that key counts.
+- A key: ask at https://aiindigo.com/contact
 
-```json
-{
-  "mcpServers": {
-    "btcfi": {
-      "command": "npx",
-      "args": ["@aiindigo/btcfi-mcp"],
-      "env": {
-        "SVM_PRIVATE_KEY": "your-solana-private-key",
-        "PAYMENT_NETWORK": "solana"
-      }
-    }
-  }
-}
-```
-
-### Programmatic
-
-```bash
-npm install @aiindigo/btcfi-mcp
-```
-
-```bash
-EVM_PRIVATE_KEY=0x... npx @aiindigo/btcfi-mcp
-```
+The server signs nothing and never asks for a private key of a wallet. Do not give it one.
 
 ## Tools
 
-| Tool | Description | Price |
-|------|-------------|-------|
-| `btcfi_get_fees` | Current Bitcoin fee rates + USD estimates | $0.01 |
-| `btcfi_get_mempool` | Mempool summary + recent txs | $0.01 |
-| `btcfi_get_address` | Address balance + stats | $0.01 |
-| `btcfi_get_utxos` | Unspent transaction outputs | $0.01 |
-| `btcfi_get_address_txs` | Address transaction history | $0.01 |
-| `btcfi_get_tx` | Transaction details | $0.01 |
-| `btcfi_get_tx_status` | Transaction confirmation status | $0.01 |
-| `btcfi_broadcast_tx` | Broadcast signed transaction | $0.05 |
-| `btcfi_get_block` | Block by height or hash | $0.01 |
-| `btcfi_get_latest_blocks` | Recent blocks | $0.01 |
-| `btcfi_consolidation_advice` | UTXO consolidation advisor | $0.02 |
-| `btcfi_fee_prediction` | AI fee prediction (1h/6h/24h) | $0.02 |
-| `btcfi_whale_alert` | Large tx detection | $0.02 |
-| `btcfi_address_risk` | Address risk scoring | $0.02 |
-| `btcfi_network_health` | Network health dashboard | $0.02 |
-| `btcfi_threat_analysis` | YARA-pattern threat detection | $0.02 |
-| `btcfi_staking_status` | Staking tier check | free |
-| `btcfi_solv_reserves` | SolvBTC supply + backing ratio | $0.02 |
-| `btcfi_solv_yield` | xSolvBTC APY + strategies | $0.02 |
-| `btcfi_solv_liquidity` | Cross-chain liquidity | $0.02 |
-| `btcfi_solv_risk` | Multi-factor risk assessment | $0.02 |
-| `btcfi_zk_balance_proof` | ZK proof: balance ≥ threshold | $0.03 |
-| `btcfi_zk_age_proof` | ZK proof: UTXO age ≥ N blocks | $0.03 |
-| `btcfi_zk_membership` | ZK proof: address in set | $0.03 |
-| `btcfi_zk_verify` | Verify any ZK proof | $0.01 |
-| `btcfi_health` | API health status | free |
-| `btcfi_api_index` | Full API index | free |
+| Tool | What it does | Access |
+|------|--------------|--------|
+| `btcfi_get_fees` | Current Bitcoin fee rates with USD estimates. | BTCFi API key |
+| `btcfi_get_mempool` | Bitcoin mempool summary: transaction count, size, fee histogram. | BTCFi API key |
+| `btcfi_get_address` | Bitcoin address: balance, transaction count, received and spent. | BTCFi API key |
+| `btcfi_get_utxos` | Unspent outputs (UTXOs) of a Bitcoin address. | BTCFi API key |
+| `btcfi_get_address_txs` | Recent transactions of a Bitcoin address. | BTCFi API key |
+| `btcfi_get_tx` | Details of a Bitcoin transaction. | BTCFi API key |
+| `btcfi_get_tx_status` | Is a Bitcoin transaction confirmed, and in which block. | BTCFi API key |
+| `btcfi_broadcast_tx` | Send a transaction that its owner has already signed to the Bitcoin network. This cannot be undone. Nothing is signed here and no keys are held. | BTCFi API key |
+| `btcfi_get_block` | A Bitcoin block by height or hash. | BTCFi API key |
+| `btcfi_get_latest_blocks` | The most recent Bitcoin blocks. | BTCFi API key |
+| `btcfi_consolidation_advice` | What it costs now to join the unspent outputs of an address, against the size they would add to a later payment. | BTCFi API key |
+| `btcfi_fee_queue` | Where fee rates stand in the queue of waiting transactions at this moment, for the next 6, 12, 24 and 36 blocks. No forecast. | BTCFi API key |
+| `btcfi_whale_alert` | Large Bitcoin transactions seen recently. | BTCFi API key |
+| `btcfi_address_activity` | Counts of a Bitcoin address: balance, transactions, unspent outputs, average inputs and outputs. No score and no verdict. | BTCFi API key |
+| `btcfi_network_health` | Bitcoin network now: waiting transactions, block times, fees, blocks until the next difficulty change. | BTCFi API key |
+| `btcfi_cluster_analysis` | Addresses that paid together with a Bitcoin address (inputs of the same transaction), with those transactions. They may have the same owner; joint payments break the rule. | BTCFi API key |
+| `btcfi_address_graph` | The same links as nodes and edges, up to 5 steps and 60 addresses. | BTCFi API key |
+| `btcfi_batch_query` | Balances and counts for many Bitcoin addresses in one call, at most 50 of each. Each address counts as one call. | BTCFi API key |
+| `btcfi_address_patterns` | What 8 plain rules see in the last transactions of a Bitcoin address, such as change sent back to the same address. Says nothing about the owner. | BTCFi API key |
+| `btcfi_lightning_node` | Lightning node: name, capacity, channels, peers (source: 1ML). | BTCFi API key |
+| `btcfi_lightning_channel` | Lightning channel: both ends, capacity, fee settings (source: 1ML). | BTCFi API key |
+| `btcfi_portfolio_get` | A portfolio that you saved with your own API key. | BTCFi API key |
+| `btcfi_portfolio_analytics` | Balance and age of the coins over all addresses of a portfolio that you saved with your own API key. | BTCFi API key |
+| `btcfi_health` | Does the BTCFi API work, and do its sources answer. | free, no key |
+| `btcfi_api_index` | All addresses of the BTCFi API and what each one needs. | free, no key |
 
-## Environment Variables
+No tool gives a score or a verdict on an address or its owner. The link and pattern tools say what stands in the transactions.
 
-| Variable | Description | Required |
-|----------|-------------|----------|
-| `BTCFI_API_URL` | API base URL (default: https://btcfi.aiindigo.com) | No |
-| `EVM_PRIVATE_KEY` | EVM private key for Base USDC payments | One of |
-| `SVM_PRIVATE_KEY` | Solana private key for NLx402 payments | One of |
-| `PAYMENT_NETWORK` | `base` or `solana` (default: base) | No |
+## The npm package
 
-## Payment Networks
-
-- **Base** (Coinbase): ERC-3009 USDC settlement. Standard fees.
-- **Solana** (NLx402): Nonce-locked, hash-bound. Zero facilitator fees via PCEF nonprofit.
+`@aiindigo/btcfi-mcp` 3.0.1 is the older version that runs on your own computer, with its own list of 27 tools. Its automatic payment
+does not work: it sends a payment without a signature, which is refused. Do not put the private key of a wallet in its settings. Use
+the hosted server above.
 
 ## Links
 
 - API: https://btcfi.aiindigo.com
 - OpenAPI: https://btcfi.aiindigo.com/openapi.json
-- x402 Manifest: https://btcfi.aiindigo.com/.well-known/x402-manifest.json
-- Builder: [AI Indigo](https://aiindigo.com)
+- Made by [AI Indigo](https://aiindigo.com)

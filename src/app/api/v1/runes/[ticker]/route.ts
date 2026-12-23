@@ -3,12 +3,13 @@
  * GET /api/v1/runes/[ticker]
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRuneByTicker, getRuneStats } from '@/lib/runes';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ ticker: string }> }
 ) {
@@ -77,3 +78,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/runes/[ticker]', get);

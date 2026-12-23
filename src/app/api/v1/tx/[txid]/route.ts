@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getTransaction, getBtcPrice, getBlockHeight } from '@/lib/bitcoin';
 import { isValidTxid, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ txid: string }> }
 ) {
@@ -68,8 +69,10 @@ export async function GET(
     });
   } catch {
     return NextResponse.json(
-      { success: false, error: 'Transaction not found', code: 'NOT_FOUND' },
+      { success: false, error: 'The source does not know this transaction, or it did not answer.', code: 'NO_ANSWER' },
       { status: 404 }
     );
   }
 }
+
+export const GET = locked('/api/v1/tx/[txid]', get);

@@ -6,11 +6,11 @@
  * This provides:
  *   - In-process counters (reset on cold start — good for monitoring)
  *   - On-chain treasury balance check (real revenue)
- *   - Pricing summary for projections
  *
  * In production, add Vercel KV or Upstash Redis for persistent counters.
  */
 
+import { sameSecret } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { PRICING, FACILITATORS } from '@/lib/x402';
 import { evmCall } from '@/lib/rpc';
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     || (request.headers.get('Authorization') || '').replace('Bearer ', '')
     || '';
 
-  if (!ADMIN_KEY || adminKey !== ADMIN_KEY) {
+  if (!sameSecret(adminKey, ADMIN_KEY)) {
     return NextResponse.json(
       { success: false, error: 'Unauthorized. Set ADMIN_API_KEY env var and pass as Bearer token.' },
       { status: 401 }
@@ -44,16 +44,6 @@ export async function GET(request: NextRequest) {
     baseTreasuryBalance = 'RPC error';
   }
 
-  // Revenue projections
-  const monthlyTarget = {
-    standard: { queries: 100000, price: 0.01, revenue: 1000 },
-    intelligence: { queries: 50000, price: 0.02, revenue: 1000 },
-    broadcast: { queries: 10000, price: 0.05, revenue: 500 },
-    solv: { queries: 30000, price: 0.02, revenue: 600 },
-    security: { queries: 20000, price: 0.02, revenue: 400 },
-    total: { queries: 210000, revenue: 3500 },
-  };
-
   return NextResponse.json({
     success: true,
     revenue: {
@@ -69,7 +59,6 @@ export async function GET(request: NextRequest) {
       },
       stats: await getRevenueStats(),
       pricing: PRICING,
-      projections: monthlyTarget,
     },
     timestamp: new Date().toISOString(),
   });

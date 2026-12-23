@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAddressInfo, getBtcPrice } from '@/lib/bitcoin';
 import { isValidBitcoinAddress, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ addr: string }> }
 ) {
@@ -49,8 +50,10 @@ export async function GET(
     });
   } catch {
     return NextResponse.json(
-      { success: false, error: 'Address not found or no activity', code: 'FETCH_FAILED' },
-      { status: 404 }
+      { success: false, error: 'The source did not answer. This says nothing about the address.', code: 'FETCH_FAILED' },
+      { status: 503 }
     );
   }
 }
+
+export const GET = locked('/api/v1/address/[addr]', get);

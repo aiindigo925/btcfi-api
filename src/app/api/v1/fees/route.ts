@@ -1,6 +1,7 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getRecommendedFees, getMempoolBlocks, getBtcPrice } from '@/lib/bitcoin';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const [fees, mempoolBlocks, price] = await Promise.all([
       getRecommendedFees(),
@@ -51,3 +52,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/fees', get);

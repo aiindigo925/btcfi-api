@@ -1,9 +1,9 @@
 export const metadata = {
   title: 'BTCFi API — Bitcoin + BTCFi Data for AI Agents',
-  description: 'Agent-native Bitcoin data, intelligence, BTCFi, security, ZK proofs & real-time streams via x402 micropayments. 31 endpoints. No tokens. No subscriptions. Just ship.',
+  description: 'Bitcoin data and analysis for people, developers and AI agents: fees, mempool, addresses, transactions, blocks, Lightning. Hosted MCP server.',
   openGraph: {
     title: 'BTCFi API',
-    description: 'Bitcoin data, ZK proofs & real-time streams for AI agents via x402 micropayments',
+    description: 'Bitcoin data and analysis for people, developers and AI agents',
     type: 'website',
   },
 };
@@ -14,7 +14,7 @@ const structuredData = [
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
     name: 'BTCFi API',
-    description: 'Agent-native Bitcoin data, intelligence, BTCFi, security, ZK proofs & real-time streams via x402 micropayments. 45+ endpoints. No tokens. No subscriptions.',
+    description: 'Bitcoin data and analysis for people, developers and AI agents: fees, mempool, addresses, transactions, blocks, Lightning. Hosted MCP server.',
     url: 'https://btcfi.aiindigo.com',
     applicationCategory: 'DeveloperApplication',
     operatingSystem: 'Any (REST API)',
@@ -22,7 +22,7 @@ const structuredData = [
       '@type': 'Offer',
       price: '0',
       priceCurrency: 'USD',
-      description: 'Free tier available, micropayments per request',
+      description: 'A few reads are free, the rest needs an API key',
     },
     provider: {
       '@type': 'Organization',
@@ -34,15 +34,13 @@ const structuredData = [
       'Mempool analysis',
       'Address intelligence',
       'Whale transaction alerts',
-      'ZK proofs (Groth16)',
-      'Real-time SSE streams',
-      'Solv Protocol DeFi data',
-      'MCP integration (27 tools)',
+      'Live SSE streams',
+      'MCP server (25 tools)',
       'Multi-chain (Bitcoin, Ethereum, Solana)',
     ],
     softwareVersion: '3.0.0',
     screenshot: 'https://btcfi.aiindigo.com/safe',
-    keywords: 'Bitcoin API, BTCFi, ZK proofs, Bitcoin intelligence, whale alerts, micropayments, x402, MCP, AI agents',
+    keywords: 'Bitcoin API, BTCFi, Bitcoin intelligence, whale alerts, MCP, AI agents',
   },
   // WebSite + SearchAction — enables Google sitelinks search box
   {
@@ -50,7 +48,7 @@ const structuredData = [
     '@type': 'WebSite',
     name: 'BTCFi API',
     url: 'https://btcfi.aiindigo.com',
-    description: 'Bitcoin data, BTCFi intelligence, ZK proofs & real-time streams for AI agents via x402 micropayments',
+    description: 'Bitcoin data and analysis for people, developers and AI agents',
     publisher: {
       '@type': 'Organization',
       name: 'AI Indigo',
@@ -75,8 +73,6 @@ const structuredData = [
     logo: 'https://aiindigo.com/logo.png',
     sameAs: [
       'https://github.com/aiindigo925/btcfi-api',
-      'https://www.npmjs.com/package/@aiindigo/btcfi',
-      'https://www.npmjs.com/package/@aiindigo/btcfi-mcp',
       'https://t.me/BTC_Fi_Bot',
       'https://t.me/BTCFi_Whales',
     ],

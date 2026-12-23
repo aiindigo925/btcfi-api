@@ -5,19 +5,18 @@
  * DELETE /api/v1/alerts?id=<id> → remove alert
  * GET /api/v1/alerts/stream → SSE of triggered alerts
  */
+import { priced } from '@/lib/offer';
 import { NextRequest, NextResponse } from 'next/server';
+import { isValidBitcoinAddress } from '@/lib/validation';
+import { requireKey } from '@/lib/require-key';
 import { createAlert, listAlerts, deleteAlert, checkAlerts } from '@/lib/alerts';
 
-function getClientIp(request: NextRequest): string {
-  return (
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown'
-  );
-}
-
 export async function GET(request: NextRequest) {
-  const ip = getClientIp(request);
+  // 2026-12-24: the owner was the visitor's address. Behind Cloudflare or a company network many people share one, and saw and
+  // deleted each other's alerts. Now the owner is the API key.
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const ip = auth.owner;
 
   // SSE stream endpoint
   const url = new URL(request.url);
@@ -32,7 +31,7 @@ export async function GET(request: NextRequest) {
       data: alerts,
       meta: {
         endpoint: 'alerts-list',
-        pricing: '$0.01/triggered',
+        pricing: priced('$0.01/triggered'),
         count: alerts.length,
       },
     });
@@ -45,7 +44,9 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  const ip = getClientIp(request);
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const ip = auth.owner;
 
   try {
     const body = await request.json();
@@ -65,13 +66,14 @@ export async function POST(request: NextRequest) {
     }
 
     // Validate threshold
-    if (typeof threshold !== 'number' || threshold <= 0) {
+    if (typeof threshold !== 'number' || !Number.isFinite(threshold) || threshold <= 0 || (target !== undefined && !isValidBitcoinAddress(target))) {
       return NextResponse.json(
-        { success: false, error: 'Threshold must be a positive number', code: 'INVALID_THRESHOLD' },
+        { success: false, error: 'Threshold must be a positive number, target a Bitcoin address', code: 'INVALID_THRESHOLD' },
         { status: 400 },
       );
     }
 
+    if ((await listAlerts(ip)).length >= 20) return NextResponse.json({ success: false, error: 'At most 20 alerts per key', code: 'ALERT_LIMIT' }, { status: 400 });
     const alert = await createAlert(ip, { type, threshold, target });
 
     return NextResponse.json({
@@ -79,7 +81,7 @@ export async function POST(request: NextRequest) {
       data: alert,
       meta: {
         endpoint: 'alerts-create',
-        pricing: '$0.01/triggered',
+        pricing: priced('$0.01/triggered'),
       },
     });
   } catch {
@@ -91,7 +93,9 @@ export async function POST(request: NextRequest) {
 }
 
 export async function DELETE(request: NextRequest) {
-  const ip = getClientIp(request);
+  const auth = await requireKey(request);
+  if (auth.no) return auth.no;
+  const ip = auth.owner;
   const url = new URL(request.url);
   const id = url.searchParams.get('id');
 
@@ -131,7 +135,7 @@ function handleSSEStream(request: NextRequest, ip: string): Response {
     async start(controller) {
       // Send initial connection message
       controller.enqueue(
-        encoder.encode(`data: ${JSON.stringify({ type: 'connected', ip })}\n\n`),
+        encoder.encode(`data: ${JSON.stringify({ type: 'connected' })}\n\n`),
       );
 
       // Poll for triggered alerts every 15 seconds

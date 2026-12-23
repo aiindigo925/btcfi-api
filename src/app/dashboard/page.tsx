@@ -10,7 +10,7 @@ const subValue = { color: '#888', fontSize: '12px', marginTop: '4px' };
 
 interface FeesData { price?: { btcUsd?: number; btcEur?: number }; fees?: { recommended?: any }; estimate?: any; }
 interface MempoolData { mempool?: { count?: number; vsizeMB?: string }; feeHistogram?: [number, number][]; }
-interface NetworkData { congestion?: { label?: string; level?: number }; hashrateTrend?: string; }
+interface NetworkData { mempool?: { blocksWaiting?: number }; blockProduction?: { height?: number; avgIntervalSec?: number | null } }
 
 export default function DashboardPage() {
   const [feesData, setFeesData] = useState<FeesData | null>(null);
@@ -28,13 +28,14 @@ export default function DashboardPage() {
       if (fRes) setFeesData(fRes);
       if (mRes) setMempoolData(mRes);
       if (nRes) setNetworkData(nRes?.data || nRes);
-      setLastRefresh(new Date().toLocaleTimeString());
+      if (fRes || mRes || nRes) setLastRefresh(new Date().toLocaleTimeString());
     } catch { /* keep existing data */ }
   }, []);
 
   useEffect(() => {
     fetchData();
-    const interval = setInterval(fetchData, 10000);
+    // Once a minute, and not in a tab that nobody sees: the free part gives 180 calls an hour for each of these
+    const interval = setInterval(() => { if (!document.hidden) fetchData(); }, 60000);
     return () => clearInterval(interval);
   }, [fetchData]);
 
@@ -50,23 +51,23 @@ export default function DashboardPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '12px', marginBottom: '24px' }}>
         <div style={card}>
           <div style={label}>BTC Price</div>
-          <div style={{ ...value, color: '#f7931a' }}>${price.toLocaleString()}</div>
-          <div style={subValue}>€{(feesData?.price?.btcEur || 0).toLocaleString()}</div>
+          <div style={{ ...value, color: '#f7931a' }}>{price ? `$${price.toLocaleString()}` : '—'}</div>
+          <div style={subValue}>{feesData?.price?.btcEur ? `€${feesData.price.btcEur.toLocaleString()}` : ''}</div>
         </div>
         <div style={card}>
           <div style={label}>Fastest Fee</div>
           <div style={value}>{fees.fastestFee || '—'} sat/vB</div>
-          <div style={subValue}>{feesData?.estimate?.fastest?.usd || ''}</div>
+          <div style={subValue}>{feesData?.estimate?.fastest?.usd ? `$${feesData.estimate.fastest.usd} for 250 vB` : ''}</div>
         </div>
         <div style={card}>
           <div style={label}>Mempool</div>
-          <div style={value}>{(mempool.count || 0).toLocaleString()}</div>
+          <div style={value}>{mempool.count?.toLocaleString() ?? '—'}</div>
           <div style={subValue}>{mempool.vsizeMB || '—'} MB</div>
         </div>
         <div style={card}>
-          <div style={label}>Congestion</div>
-          <div style={value}>{network.congestion?.label || '—'}</div>
-          <div style={subValue}>{network.congestion?.level || 0}/10 · hashrate {network.hashrateTrend || ''}</div>
+          <div style={label}>Waiting</div>
+          <div style={value}>{network.mempool?.blocksWaiting ?? '—'} blocks</div>
+          <div style={subValue}>at 1 million vbytes a block · last one #{network.blockProduction?.height?.toLocaleString() ?? '—'}</div>
         </div>
       </div>
 
@@ -82,7 +83,7 @@ export default function DashboardPage() {
             <div key={f.name} style={{ textAlign: 'center' as const }}>
               <div style={{ color: '#888', fontSize: '12px' }}>{f.name}</div>
               <div style={{ color: '#4ade80', fontSize: '18px', fontWeight: 600 }}>{f.rate || '—'}</div>
-              <div style={{ color: '#666', fontSize: '11px' }}>{f.usd || 'sat/vB'}</div>
+              <div style={{ color: '#666', fontSize: '11px' }}>{f.usd ? `$${f.usd}` : 'sat/vB'}</div>
             </div>
           ))}
         </div>
@@ -108,7 +109,7 @@ export default function DashboardPage() {
       )}
 
       <div style={{ marginTop: '16px', color: '#444', fontSize: '11px' }}>
-        Auto-refreshes every 10 seconds · Last update: {lastRefresh || 'loading...'} · Data from btcfi.aiindigo.com
+        Refreshes every minute · Last update: {lastRefresh || 'no answer yet'} · Data from btcfi.aiindigo.com
       </div>
     </div>
   );

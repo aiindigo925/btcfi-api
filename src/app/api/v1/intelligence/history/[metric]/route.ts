@@ -3,13 +3,15 @@
  * GET /api/v1/intelligence/history/:metric?days=90
  * metric: mvrv | sopr | nupl
  */
+import { MODEL_NOTE, priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getHistory, type MetricName } from '@/lib/historical';
 import { sanitizeInt } from '@/lib/validation';
 
 const VALID_METRICS: MetricName[] = ['mvrv', 'sopr', 'nupl'];
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ metric: string }> },
 ) {
@@ -37,7 +39,8 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'historical-data',
-        pricing: '$0.03/call',
+        pricing: priced('$0.03/call'),
+        note: MODEL_NOTE,
         metric,
         days,
         dataPoints: result.points.length,
@@ -54,3 +57,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/history/[metric]', get);

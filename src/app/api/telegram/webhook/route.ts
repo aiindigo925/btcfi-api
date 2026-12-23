@@ -14,6 +14,7 @@
  * See L285: aiindigo-docs-internal/memory
  */
 
+import { sameSecret } from '@/lib/require-key';
 import { NextRequest, NextResponse } from 'next/server';
 import { timingSafeEqual } from 'crypto';
 
@@ -34,16 +35,14 @@ function safeTokenCompare(a: string, b: string): boolean {
 const MAX_BODY_BYTES = 64 * 1024; // 64 KB — Telegram updates should never be this large
 
 export async function POST(request: NextRequest) {
-  if (!process.env.TELEGRAM_BOT_TOKEN) {
+  // 2026-12-24: without the secret everything was let in, and a made-up message could change the lists of any chat
+  if (!process.env.TELEGRAM_BOT_TOKEN || !SECRET_TOKEN) {
     return NextResponse.json({ error: 'Bot not configured' }, { status: 503 });
   }
 
   // --- Validate Telegram secret token (timing-safe) ---
-  if (SECRET_TOKEN) {
-    const token = request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '';
-    if (!safeTokenCompare(token, SECRET_TOKEN)) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
+  if (!safeTokenCompare(request.headers.get('X-Telegram-Bot-Api-Secret-Token') || '', SECRET_TOKEN)) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
   // --- Content-Type check ---
@@ -59,7 +58,9 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = await request.json();
+    const raw = await request.text();
+    if (raw.length > MAX_BODY_BYTES) return NextResponse.json({ error: 'Payload too large' }, { status: 413 });
+    const body = JSON.parse(raw);
 
     // Basic structure validation — Telegram updates always have update_id
     if (!body || typeof body.update_id !== 'number') {
@@ -81,7 +82,7 @@ export async function GET(request: NextRequest) {
   // Only return status if called with the internal API key
   const internalKey = request.headers.get('X-Internal-Key');
   const expected = process.env.INTERNAL_API_KEY || '';
-  if (!expected || internalKey !== expected) {
+  if (!sameSecret(internalKey, expected)) {
     return NextResponse.json({ status: 'ok' });
   }
   return NextResponse.json({
@@ -89,9 +90,9 @@ export async function GET(request: NextRequest) {
     status: process.env.TELEGRAM_BOT_TOKEN ? 'configured' : 'not configured',
     commands: [
       '/price', '/fees', '/mempool', '/address', '/tx', '/whale',
-      '/risk', '/network', '/mining', '/lightning', '/signal', '/l2',
-      '/block', '/mvrv', '/sopr', '/nupl', '/entity', '/portfolio',
-      '/staking', '/threat', '/eth_addr', '/sol_addr',
+      '/risk', '/network', '/mining', '/lightning', '/l2',
+      '/block', '/portfolio',
+      '/eth_addr', '/sol_addr',
     ],
   });
 }

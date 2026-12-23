@@ -1,121 +1,127 @@
 /**
- * Shared MCP Tool Definitions — MP5 Phase 7
- * Used by both stdio MCP server (mcp/src/index.ts) and hosted HTTP MCP (/api/mcp).
+ * The tools of the hosted MCP server, POST /api/mcp. (The npm package in mcp/ has its own list and runs on the user's computer.)
+ *
+ * 2026-12-24, repaired after the attack test:
+ *   - every argument has a kind; anything else is refused, and every value is encoded before it goes into an address;
+ *   - our internal key is not used here any more. Free tools are called like any visitor would; for the others the caller's own
+ *     BTCFi API key goes along, and his plan and his daily limit count;
+ *   - only tools that do what they say are on the list. Left out until they do:
+ *       zk_*          no zero-knowledge proof is made: the numbers are made up and "verify" accepts any of them (lib/zk.ts)
+ *       rune*         invented holders, transfers and volumes when the source does not answer, and random volumes always (lib/runes.ts)
+ *       staking       there is no staking contract, and the answer told people where to send USDC (lib/staking.ts)
+ *       solv_*        "backing 1.000, verified" is a fixed text, the yield is not a real one, and a chain that does not answer counts
+ *                     as a supply of 0 (lib/solv.ts)
+ *       taproot_*     "no assets" is also the answer when the index does not answer (lib/taproot-assets.ts)
+ *       *_alert(s)    nothing starts the evaluation of the rules, so no alert is ever sent (vercel.json has no such job)
+ *       taproot_*, routing fee, risk score, threat level, owner names: see lib/offer.ts
+ *     All but the alerts are closed everywhere (lib/offer.ts).
  */
+import { isValidBitcoinAddress, isValidRawTxHex, isValidTxid, parseBlockId } from '@/lib/validation';
+import { getPriceForPath } from '@/lib/x402';
 
+interface Kind { schema: Record<string, unknown>; ok: (v: unknown) => boolean; say: string }
+
+const text = (description: string, ok: (s: string) => boolean, say: string, extra: Record<string, unknown> = {}): Kind =>
+  ({ schema: { type: 'string', description, ...extra }, ok: (v) => typeof v === 'string' && ok(v), say });
+const whole = (description: string, min: number, max: number): Kind =>
+  ({ schema: { type: 'integer', minimum: min, maximum: max, description }, ok: (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max, say: `a whole number from ${min} to ${max}` });
+
+const ADDRESS = text('Bitcoin address', (s) => s.length <= 100 && isValidBitcoinAddress(s), 'a Bitcoin address');
+const TXID = text('Transaction ID, 64 hex letters', isValidTxid, 'a transaction ID of 64 hex letters');
+const BLOCK: Kind = { schema: { type: ['string', 'integer'], description: 'Block height or block hash' }, ok: (v) => (typeof v === 'string' || Number.isInteger(v)) && parseBlockId(String(v)) !== null, say: 'a block height or a block hash' };
+const NODE = text('Lightning node public key, 66 hex letters', (s) => /^0[23][0-9a-fA-F]{64}$/.test(s), 'a node public key of 66 hex letters');
+const CHANNEL = text('Channel ID, short channel ID (123x4x5) or outpoint (txid:0)', (s) => /^(?:\d{5,20}|\d{1,8}x\d{1,6}x\d{1,5}|[0-9a-fA-F]{64}:\d{1,5})$/.test(s), 'a channel ID or outpoint');
+const NAME = text('Name of your portfolio', (s) => /^[A-Za-z0-9._@:-]{1,64}$/.test(s) && !/^\.+$/.test(s), '1 to 64 letters, digits or . _ @ : -');
+const RAW_TX = text('Signed transaction in hex', (s) => s.length <= 200_000 && s.length % 2 === 0 && isValidRawTxHex(s), 'a signed transaction in hex');
+const list = (description: string): Kind =>
+  ({ schema: { type: 'array', items: { type: 'string' }, maxItems: 50, description }, ok: (v) => Array.isArray(v) && v.length <= 50 && v.every((x) => ADDRESS.ok(x)), say: 'a list of at most 50 Bitcoin addresses' });
+
+type Args = Record<string, unknown>;
 export interface ToolDef {
   name: string;
   description: string;
-  inputSchema: Record<string, unknown>;
+  /** what the call reaches; the price comes from the price list of the API for this address */
   endpoint: string;
-  method: 'GET' | 'POST' | 'DELETE';
-  buildUrl: (args: Record<string, unknown>) => string;
-  buildBody?: (args: Record<string, unknown>) => string;
+  method: 'GET' | 'POST';
+  args: Record<string, Kind>;
+  required: string[];
+  /** the rest of the address, from arguments that were checked; `e` encodes */
+  path?: (a: Args, e: (v: unknown) => string) => string;
+  body?: (a: Args) => unknown;
 }
 
-export function getToolPrice(endpoint: string): string {
-  if (endpoint.includes('/batch')) return '$0.01 base (per-item: $0.01 balance, $0.02 risk, $0.05 entity)';
-  if (endpoint.includes('/zk/verify')) return '$0.01';
-  if (endpoint.includes('/zk/')) return '$0.03';
-  if (endpoint.includes('/intelligence/') || endpoint.includes('/security/') || endpoint.includes('/solv/')) return '$0.02';
-  if (endpoint.includes('/runes')) return '$0.01';
-  if (endpoint.includes('/broadcast')) return '$0.05';
-  if (endpoint.includes('/staking') || endpoint === '/api/health' || endpoint === '/api/v1') return 'free';
-  if (endpoint.includes('/stream')) return '$0.01';
-  return '$0.01';
-}
-
-export function getToolCategory(endpoint: string): string {
-  if (endpoint.includes('/intelligence/')) return 'intelligence';
-  if (endpoint.includes('/security/')) return 'security';
-  if (endpoint.includes('/solv/')) return 'solv';
-  if (endpoint.includes('/zk/')) return 'zk';
-  if (endpoint.includes('/staking')) return 'staking';
-  if (endpoint.includes('/stream')) return 'realtime';
-  if (endpoint.includes('/runes')) return 'runes';
-  if (endpoint === '/api/health' || endpoint === '/api/v1') return 'system';
-  return 'core';
-}
+const get = (name: string, description: string, endpoint: string, args: ToolDef['args'] = {}, path?: ToolDef['path'], optional: string[] = []): ToolDef =>
+  ({ name, description, endpoint, method: 'GET', args, required: Object.keys(args).filter((k) => !optional.includes(k)), path });
 
 export const TOOLS: ToolDef[] = [
   // Core
-  { name: 'btcfi_get_fees', description: 'Get current Bitcoin fee rates with USD estimates.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/fees', method: 'GET', buildUrl: () => '/api/v1/fees' },
-  { name: 'btcfi_get_mempool', description: 'Get Bitcoin mempool summary including tx count, size, fee histogram.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/mempool', method: 'GET', buildUrl: () => '/api/v1/mempool' },
-  { name: 'btcfi_get_address', description: 'Get Bitcoin address info including balance, tx count, funded/spent stats.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/address', method: 'GET', buildUrl: (a) => `/api/v1/address/${a.address}` },
-  { name: 'btcfi_get_utxos', description: 'Get unspent transaction outputs (UTXOs) for a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/address', method: 'GET', buildUrl: (a) => `/api/v1/address/${a.address}/utxos` },
-  { name: 'btcfi_get_address_txs', description: 'Get transaction history for a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/address', method: 'GET', buildUrl: (a) => `/api/v1/address/${a.address}/txs` },
-  { name: 'btcfi_get_tx', description: 'Get full details of a Bitcoin transaction.', inputSchema: { type: 'object', properties: { txid: { type: 'string', description: 'Transaction ID' } }, required: ['txid'] }, endpoint: '/api/v1/tx', method: 'GET', buildUrl: (a) => `/api/v1/tx/${a.txid}` },
-  { name: 'btcfi_get_tx_status', description: 'Get confirmation status of a Bitcoin transaction.', inputSchema: { type: 'object', properties: { txid: { type: 'string', description: 'Transaction ID' } }, required: ['txid'] }, endpoint: '/api/v1/tx', method: 'GET', buildUrl: (a) => `/api/v1/tx/${a.txid}/status` },
-  { name: 'btcfi_broadcast_tx', description: 'Broadcast a signed Bitcoin transaction to the network.', inputSchema: { type: 'object', properties: { txHex: { type: 'string', description: 'Signed transaction hex' } }, required: ['txHex'] }, endpoint: '/api/v1/tx/broadcast', method: 'POST', buildUrl: () => '/api/v1/tx/broadcast', buildBody: (a) => JSON.stringify({ txHex: a.txHex }) },
-  { name: 'btcfi_get_block', description: 'Get a Bitcoin block by height or hash.', inputSchema: { type: 'object', properties: { id: { type: 'string', description: 'Block height or hash' } }, required: ['id'] }, endpoint: '/api/v1/block', method: 'GET', buildUrl: (a) => `/api/v1/block/${a.id}` },
-  { name: 'btcfi_get_latest_blocks', description: 'Get the most recent Bitcoin blocks.', inputSchema: { type: 'object', properties: { limit: { type: 'number', description: 'Number of blocks (default 10)' } }, required: [] }, endpoint: '/api/v1/block/latest', method: 'GET', buildUrl: (a) => `/api/v1/block/latest${a.limit ? `?limit=${a.limit}` : ''}` },
-  // Intelligence
-  { name: 'btcfi_consolidation_advice', description: 'Get UTXO consolidation advice for a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/intelligence/consolidate', method: 'GET', buildUrl: (a) => `/api/v1/intelligence/consolidate/${a.address}` },
-  { name: 'btcfi_fee_prediction', description: 'AI-powered fee prediction for 1h, 6h, and 24h windows.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/intelligence/fees', method: 'GET', buildUrl: () => '/api/v1/intelligence/fees' },
-  { name: 'btcfi_whale_alert', description: 'Detect large Bitcoin transactions and whale movements.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/intelligence/whales', method: 'GET', buildUrl: () => '/api/v1/intelligence/whales' },
-  { name: 'btcfi_address_risk', description: 'Risk score for a Bitcoin address based on transaction patterns.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/intelligence/risk', method: 'GET', buildUrl: (a) => `/api/v1/intelligence/risk/${a.address}` },
-  { name: 'btcfi_network_health', description: 'Bitcoin network health: hashrate, mempool congestion, difficulty.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/intelligence/network', method: 'GET', buildUrl: () => '/api/v1/intelligence/network' },
-  // Address Cluster / Graph
-  { name: 'btcfi_cluster_analysis', description: 'Analyze address cluster: find linked addresses using common input ownership, change detection, entity labels, and temporal proximity heuristics.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address to analyze' } }, required: ['address'] }, endpoint: '/api/v1/intelligence/cluster', method: 'GET', buildUrl: (a) => `/api/v1/intelligence/cluster/${a.address}` },
-  { name: 'btcfi_address_graph', description: 'Build a connection graph (nodes + edges) up to N hops from a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' }, depth: { type: 'number', description: 'Graph depth (1-5, default 2)' } }, required: ['address'] }, endpoint: '/api/v1/intelligence/graph', method: 'GET', buildUrl: (a) => `/api/v1/intelligence/graph/${a.address}${a.depth ? `?depth=${a.depth}` : ''}` },
-  // Batch
-  { name: 'btcfi_batch_query', description: 'Run multiple balance lookups, risk analyses, and entity lookups in parallel. Max 50 per category.', inputSchema: { type: 'object', properties: { addresses: { type: 'array', items: { type: 'string' }, description: 'Bitcoin addresses for balance lookup (max 50)' }, risk: { type: 'array', items: { type: 'string' }, description: 'Bitcoin addresses for risk analysis (max 50)' }, entity: { type: 'array', items: { type: 'string' }, description: 'Bitcoin addresses for entity lookup (max 50)' } }, required: [] }, endpoint: '/api/v1/batch', method: 'POST', buildUrl: () => '/api/v1/batch', buildBody: (a) => JSON.stringify({ addresses: a.addresses || [], risk: a.risk || [], entity: a.entity || [] }) },
-  // Security
-  { name: 'btcfi_threat_analysis', description: 'YARA-pattern threat analysis for a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/security/threat', method: 'GET', buildUrl: (a) => `/api/v1/security/threat/${a.address}` },
-  // Staking
-  { name: 'btcfi_staking_status', description: 'Check staking tier status for a wallet address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Wallet address' } }, required: [] }, endpoint: '/api/v1/staking/status', method: 'GET', buildUrl: (a) => `/api/v1/staking/status${a.address ? `?address=${a.address}` : ''}` },
-  // Solv Protocol
-  { name: 'btcfi_solv_reserves', description: 'SolvBTC total supply across chains with backing ratio and TVL.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/solv/reserves', method: 'GET', buildUrl: () => '/api/v1/solv/reserves' },
-  { name: 'btcfi_solv_yield', description: 'xSolvBTC yield data: APY, yield strategies, comparisons.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/solv/yield', method: 'GET', buildUrl: () => '/api/v1/solv/yield' },
-  { name: 'btcfi_solv_liquidity', description: 'Cross-chain SolvBTC liquidity distribution.', inputSchema: { type: 'object', properties: { chain: { type: 'string', enum: ['ethereum', 'bnb', 'arbitrum'], description: 'Filter by chain' } }, required: [] }, endpoint: '/api/v1/solv/liquidity', method: 'GET', buildUrl: (a) => `/api/v1/solv/liquidity${a.chain ? `?chain=${a.chain}` : ''}` },
-  { name: 'btcfi_solv_risk', description: 'Multi-factor risk assessment for Solv Protocol.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/solv/risk', method: 'GET', buildUrl: () => '/api/v1/solv/risk' },
-  // ZK Proofs
-  { name: 'btcfi_zk_balance_proof', description: 'Generate ZK balance range proof.', inputSchema: { type: 'object', properties: { address: { type: 'string' }, threshold: { type: 'number' }, unit: { type: 'string', enum: ['btc', 'sats'] } }, required: ['address', 'threshold'] }, endpoint: '/api/v1/zk/balance-proof', method: 'POST', buildUrl: () => '/api/v1/zk/balance-proof', buildBody: (a) => JSON.stringify({ address: a.address, threshold: a.threshold, unit: a.unit || 'sats' }) },
-  { name: 'btcfi_zk_age_proof', description: 'Generate ZK UTXO age proof.', inputSchema: { type: 'object', properties: { address: { type: 'string' }, minBlocks: { type: 'number' } }, required: ['address', 'minBlocks'] }, endpoint: '/api/v1/zk/age-proof', method: 'POST', buildUrl: () => '/api/v1/zk/age-proof', buildBody: (a) => JSON.stringify({ address: a.address, minBlocks: a.minBlocks }) },
-  { name: 'btcfi_zk_membership', description: 'Generate ZK set membership proof.', inputSchema: { type: 'object', properties: { address: { type: 'string' }, setRoot: { type: 'string' }, merkleProof: { type: 'array', items: { type: 'string' } } }, required: ['address', 'setRoot', 'merkleProof'] }, endpoint: '/api/v1/zk/membership', method: 'POST', buildUrl: () => '/api/v1/zk/membership', buildBody: (a) => JSON.stringify({ address: a.address, setRoot: a.setRoot, merkleProof: a.merkleProof }) },
-  { name: 'btcfi_zk_verify', description: 'Verify any BTCFi ZK proof.', inputSchema: { type: 'object', properties: { proofType: { type: 'string', enum: ['balance_range', 'utxo_age', 'set_membership'] }, proof: { type: 'object' }, publicInputs: { type: 'array', items: { type: 'string' } } }, required: ['proofType', 'proof', 'publicInputs'] }, endpoint: '/api/v1/zk/verify', method: 'POST', buildUrl: () => '/api/v1/zk/verify', buildBody: (a) => JSON.stringify({ proofType: a.proofType, proof: a.proof, publicInputs: a.publicInputs }) },
-  // Taproot Assets
-  { name: 'btcfi_taproot_assets', description: 'List Taproot Assets (TAP) held by a Bitcoin address.', inputSchema: { type: 'object', properties: { address: { type: 'string', description: 'Bitcoin address' } }, required: ['address'] }, endpoint: '/api/v1/taproot/assets', method: 'GET', buildUrl: (a) => `/api/v1/taproot/assets/${a.address}` },
-  { name: 'btcfi_taproot_asset_info', description: 'Get detailed Taproot Asset info by asset ID.', inputSchema: { type: 'object', properties: { assetId: { type: 'string', description: 'TAP asset ID' } }, required: ['assetId'] }, endpoint: '/api/v1/taproot/assets', method: 'GET', buildUrl: (a) => `/api/v1/taproot/assets/x/${a.assetId}` },
-  // Lightning Insights
-  { name: 'btcfi_lightning_node', description: 'Get Lightning Network node info: peers, capacity, routing fees.', inputSchema: { type: 'object', properties: { pubkey: { type: 'string', description: 'Lightning node public key' } }, required: ['pubkey'] }, endpoint: '/api/v1/lightning/node', method: 'GET', buildUrl: (a) => `/api/v1/lightning/node/${a.pubkey}` },
-  { name: 'btcfi_lightning_channel', description: 'Get Lightning channel info: capacity, fee rates, uptime.', inputSchema: { type: 'object', properties: { chanId: { type: 'string', description: 'Channel ID or outpoint' } }, required: ['chanId'] }, endpoint: '/api/v1/lightning/channels', method: 'GET', buildUrl: (a) => `/api/v1/lightning/channels/${a.chanId}` },
-  { name: 'btcfi_lightning_routing_fee', description: 'Estimate Lightning routing fee between two nodes.', inputSchema: { type: 'object', properties: { from: { type: 'string', description: 'Source node pubkey' }, to: { type: 'string', description: 'Destination node pubkey' }, amount: { type: 'number', description: 'Amount in sats' } }, required: ['from', 'to', 'amount'] }, endpoint: '/api/v1/lightning/routing-fee', method: 'GET', buildUrl: (a) => `/api/v1/lightning/routing-fee?from=${a.from}&to=${a.to}&amount=${a.amount}` },
-  // Portfolio V2
-  { name: 'btcfi_portfolio_get', description: 'Get saved multi-address portfolio by user ID.', inputSchema: { type: 'object', properties: { userId: { type: 'string', description: 'User identifier' } }, required: ['userId'] }, endpoint: '/api/v1/portfolio', method: 'GET', buildUrl: (a) => `/api/v1/portfolio/${a.userId}` },
-  { name: 'btcfi_portfolio_analytics', description: 'Aggregate analytics across all addresses in a portfolio.', inputSchema: { type: 'object', properties: { userId: { type: 'string', description: 'User identifier' } }, required: ['userId'] }, endpoint: '/api/v1/portfolio', method: 'GET', buildUrl: (a) => `/api/v1/portfolio/${a.userId}/analytics` },
-  // Runes Protocol
-  { name: 'btcfi_runes_list', description: 'List all Bitcoin Runes tokens with pagination.', inputSchema: { type: 'object', properties: { page: { type: 'number', description: 'Page number (default 1)' }, limit: { type: 'number', description: 'Items per page (default 20, max 100)' } }, required: [] }, endpoint: '/api/v1/runes', method: 'GET', buildUrl: (a) => `/api/v1/runes?page=${a.page || 1}&limit=${a.limit || 20}` },
-  { name: 'btcfi_rune_info', description: 'Get detailed info for a specific Runes token by ticker.', inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'Rune ticker (e.g., DOG•GO•TO•THE•MOON)' } }, required: ['ticker'] }, endpoint: '/api/v1/runes/[ticker]', method: 'GET', buildUrl: (a) => `/api/v1/runes/${encodeURIComponent(a.ticker as string)}` },
-  { name: 'btcfi_rune_holders', description: 'Get holder distribution for a Runes token.', inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'Rune ticker' } }, required: ['ticker'] }, endpoint: '/api/v1/runes/[ticker]/holders', method: 'GET', buildUrl: (a) => `/api/v1/runes/${encodeURIComponent(a.ticker as string)}/holders` },
-  { name: 'btcfi_rune_transfers', description: 'Get recent transfer activity for a Runes token.', inputSchema: { type: 'object', properties: { ticker: { type: 'string', description: 'Rune ticker' }, limit: { type: 'number', description: 'Number of transfers (default 20, max 100)' } }, required: ['ticker'] }, endpoint: '/api/v1/runes/[ticker]/transfers', method: 'GET', buildUrl: (a) => `/api/v1/runes/${encodeURIComponent(a.ticker as string)}/transfers?limit=${a.limit || 20}` },
-  { name: 'btcfi_runes_trending', description: 'Get trending Runes tokens by 24h activity.', inputSchema: { type: 'object', properties: { limit: { type: 'number', description: 'Number of trending runes (default 10, max 50)' } }, required: [] }, endpoint: '/api/v1/runes/trending', method: 'GET', buildUrl: (a) => `/api/v1/runes/trending?limit=${a.limit || 10}` },
+  get('btcfi_get_fees', 'Current Bitcoin fee rates with USD estimates.', '/api/v1/fees'),
+  get('btcfi_get_mempool', 'Bitcoin mempool summary: transaction count, size, fee histogram.', '/api/v1/mempool'),
+  get('btcfi_get_address', 'Bitcoin address: balance, transaction count, received and spent.', '/api/v1/address', { address: ADDRESS }, (a, e) => `/${e(a.address)}`),
+  get('btcfi_get_utxos', 'Unspent outputs (UTXOs) of a Bitcoin address.', '/api/v1/address', { address: ADDRESS }, (a, e) => `/${e(a.address)}/utxos`),
+  get('btcfi_get_address_txs', 'Recent transactions of a Bitcoin address.', '/api/v1/address', { address: ADDRESS }, (a, e) => `/${e(a.address)}/txs`),
+  get('btcfi_get_tx', 'Details of a Bitcoin transaction.', '/api/v1/tx', { txid: TXID }, (a, e) => `/${e(a.txid)}`),
+  get('btcfi_get_tx_status', 'Is a Bitcoin transaction confirmed, and in which block.', '/api/v1/tx', { txid: TXID }, (a, e) => `/${e(a.txid)}/status`),
+  { name: 'btcfi_broadcast_tx', description: 'Send a transaction that its owner has already signed to the Bitcoin network. This cannot be undone. Nothing is signed here and no keys are held.', endpoint: '/api/v1/tx/broadcast', method: 'POST', args: { txHex: RAW_TX }, required: ['txHex'], body: (a) => ({ txHex: a.txHex }) },
+  get('btcfi_get_block', 'A Bitcoin block by height or hash.', '/api/v1/block', { id: BLOCK }, (a, e) => `/${e(a.id)}`),
+  get('btcfi_get_latest_blocks', 'The most recent Bitcoin blocks.', '/api/v1/block/latest', { limit: whole('Number of blocks (default 5)', 1, 15) }, (a, e) => (a.limit === undefined ? '' : `?limit=${e(a.limit)}`), ['limit']),
+  // Analysis: rules and estimates, no AI model
+  get('btcfi_consolidation_advice', 'What it costs now to join the unspent outputs of an address, against the size they would add to a later payment.', '/api/v1/intelligence/consolidate', { address: ADDRESS }, (a, e) => `/${e(a.address)}`),
+  get('btcfi_fee_queue', 'Where fee rates stand in the queue of waiting transactions at this moment, for the next 6, 12, 24 and 36 blocks. No forecast.', '/api/v1/intelligence/fees'),
+  get('btcfi_whale_alert', 'Large Bitcoin transactions seen recently.', '/api/v1/intelligence/whales'),
+  get('btcfi_address_activity', 'Counts of a Bitcoin address: balance, transactions, unspent outputs, average inputs and outputs. No score and no verdict.', '/api/v1/intelligence/activity', { address: ADDRESS }, (a, e) => `/${e(a.address)}`),
+  get('btcfi_network_health', 'Bitcoin network now: waiting transactions, block times, fees, blocks until the next difficulty change.', '/api/v1/intelligence/network'),
+  get('btcfi_cluster_analysis', 'Addresses that paid together with a Bitcoin address (inputs of the same transaction), with those transactions. They may have the same owner; joint payments break the rule.', '/api/v1/intelligence/cluster', { address: ADDRESS }, (a, e) => `/${e(a.address)}`),
+  get('btcfi_address_graph', 'The same links as nodes and edges, up to 5 steps and 60 addresses.', '/api/v1/intelligence/graph', { address: ADDRESS, depth: whole('Steps (default 2)', 1, 5) }, (a, e) => `/${e(a.address)}${a.depth === undefined ? '' : `?depth=${e(a.depth)}`}`, ['depth']),
+  { name: 'btcfi_batch_query', description: 'Balances and counts for many Bitcoin addresses in one call, at most 50 of each. Each address counts as one call.', endpoint: '/api/v1/batch', method: 'POST', args: { addresses: list('Addresses for the balance'), activity: list('Addresses for the counts of transactions and outputs') }, required: [], body: (a) => ({ addresses: a.addresses ?? [], activity: a.activity ?? [] }) },
+  get('btcfi_address_patterns', 'What 8 plain rules see in the last transactions of a Bitcoin address, such as change sent back to the same address. Says nothing about the owner.', '/api/v1/intelligence/patterns', { address: ADDRESS }, (a, e) => `/${e(a.address)}`),
+  // Lightning, from 1ML
+  get('btcfi_lightning_node', 'Lightning node: name, capacity, channels, peers (source: 1ML).', '/api/v1/lightning/node', { pubkey: NODE }, (a, e) => `/${e(a.pubkey)}`),
+  get('btcfi_lightning_channel', 'Lightning channel: both ends, capacity, fee settings (source: 1ML).', '/api/v1/lightning/channels', { chanId: CHANNEL }, (a, e) => `/${e(a.chanId)}`),
+  // Your own portfolios
+  get('btcfi_portfolio_get', 'A portfolio that you saved with your own API key.', '/api/v1/portfolio', { userId: NAME }, (a, e) => `/${e(a.userId)}`),
+  get('btcfi_portfolio_analytics', 'Balance and age of the coins over all addresses of a portfolio that you saved with your own API key.', '/api/v1/portfolio', { userId: NAME }, (a, e) => `/${e(a.userId)}/analytics`),
   // System
-  { name: 'btcfi_health', description: 'Check BTCFi API health status.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/health', method: 'GET', buildUrl: () => '/api/health' },
-  { name: 'btcfi_api_index', description: 'Get full BTCFi API index with all endpoints and pricing.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1', method: 'GET', buildUrl: () => '/api/v1' },
-  // Alert Rules
-  { name: 'btcfi_create_alert', description: 'Create a smart alert rule. Supports threshold, compound, scheduled, and anomaly types. Delivered via webhook or Telegram DM.', inputSchema: { type: 'object', properties: { type: { type: 'string', enum: ['threshold', 'compound', 'scheduled', 'anomaly'], description: 'Rule type' }, metric: { type: 'string', enum: ['price', 'fees', 'whale_btc', 'whale_count', 'mvrv', 'sopr', 'mempool_size', 'block_time'], description: 'Metric to monitor' }, op: { type: 'string', enum: ['>', '<', '>=', '<=', '==', 'crosses_above', 'crosses_below'], description: 'Comparison operator' }, value: { type: 'number', description: 'Threshold value' }, delivery: { type: 'object', description: 'Delivery config: { type: "webhook", url, secret } or { type: "telegram", userId }' } }, required: ['type', 'metric', 'op', 'value', 'delivery'] }, endpoint: '/api/v1/alerts/rules', method: 'POST', buildUrl: () => '/api/v1/alerts/rules', buildBody: (a) => JSON.stringify({ type: a.type, metric: a.metric, op: a.op, value: a.value, delivery: a.delivery }) },
-  { name: 'btcfi_list_alerts', description: 'List all alert rules for the authenticated API key.', inputSchema: { type: 'object', properties: {}, required: [] }, endpoint: '/api/v1/alerts/rules', method: 'GET', buildUrl: () => '/api/v1/alerts/rules' },
-  { name: 'btcfi_delete_alert', description: 'Delete an alert rule by ID.', inputSchema: { type: 'object', properties: { rule_id: { type: 'string', description: 'Alert rule ID to delete' } }, required: ['rule_id'] }, endpoint: '/api/v1/alerts/rules', method: 'DELETE', buildUrl: (a) => `/api/v1/alerts/rules/${a.rule_id}` },
+  get('btcfi_health', 'Does the BTCFi API work, and do its sources answer.', '/api/health'),
+  get('btcfi_api_index', 'All addresses of the BTCFi API and what each one needs.', '/api/v1'),
 ];
 
-/** Call a BTCFi API endpoint internally (server-side, no x402 needed) */
-export async function callToolInternal(tool: ToolDef, args: Record<string, unknown>): Promise<string> {
-  const base = process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : process.env.BTCFI_API_URL || 'https://btcfi.aiindigo.com';
-  const internalKey = process.env.INTERNAL_API_KEY || '';
+/** Free = its address costs 0 in the price list of the API. These need no key. */
+export const isFreeTool = (t: ToolDef) => getPriceForPath(t.endpoint) === 0;
+export const priceText = (t: ToolDef) => (isFreeTool(t) ? 'Free, no key needed.' : 'Needs a BTCFi API key.');
+export const inputSchema = (t: ToolDef) => ({ type: 'object', properties: Object.fromEntries(Object.entries(t.args).map(([k, v]) => [k, v.schema])), required: t.required, additionalProperties: false });
 
-  const url = `${base}${tool.buildUrl(args)}`;
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-  if (internalKey) headers['X-Internal-Key'] = internalKey;
+/** The first thing that is wrong with the arguments, or null. */
+export function wrongArguments(t: ToolDef, args: unknown): string | null {
+  if (!args || typeof args !== 'object' || Array.isArray(args)) return 'The arguments must be an object.';
+  const a = args as Args;
+  for (const k of Object.keys(a)) if (!Object.hasOwn(t.args, k)) return `This tool has no argument "${k.slice(0, 40)}".`;
+  for (const k of t.required) if (a[k] === undefined || a[k] === null) return `The argument "${k}" is missing: ${t.args[k].say}.`;
+  for (const [k, v] of Object.entries(a)) if (v !== undefined && !t.args[k].ok(v)) return `The argument "${k}" must be ${t.args[k].say}.`;
+  return null;
+}
 
-  const options: RequestInit = { method: tool.method, headers };
-  if (tool.method === 'POST' && tool.buildBody) {
-    options.body = tool.buildBody(args);
+/**
+ * Calls our own REST API the way a visitor does: with the caller's key for tools that need one, with nothing for free ones.
+ * Second lock: the finished address must still be below the address of the tool.
+ */
+export async function callTool(t: ToolDef, args: Args, apiKey: string | null): Promise<{ ok: boolean; text: string }> {
+  const wrong = wrongArguments(t, args);
+  if (wrong) return { ok: false, text: wrong };
+  if (!isFreeTool(t) && !apiKey) return { ok: false, text: 'This tool needs a BTCFi API key.' };
+
+  const base = process.env.BTCFI_API_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://btcfi.aiindigo.com');
+  const url = new URL(`${base}${t.endpoint}${t.path?.(args, (v) => encodeURIComponent(String(v))) ?? ''}`);
+  if (url.origin !== new URL(base).origin || !(url.pathname === t.endpoint || url.pathname.startsWith(`${t.endpoint}/`))) return { ok: false, text: 'These arguments are not possible.' };
+
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  if (!isFreeTool(t)) headers['X-API-Key'] = apiKey!;
+  if (t.body) headers['Content-Type'] = 'application/json';
+  try {
+    const r = await fetch(url, { method: t.method, headers, body: t.body ? JSON.stringify(t.body(args)) : undefined, signal: AbortSignal.timeout(20_000), redirect: 'error', cache: 'no-store' });
+    return { ok: r.ok, text: JSON.stringify(await r.json(), null, 2) };
+  } catch (err) {
+    console.error(`[mcp] ${t.name}:`, (err as Error)?.message);
+    return { ok: false, text: 'The BTCFi API did not answer. Try again in a moment.' };
   }
-
-  const response = await fetch(url, { ...options, signal: AbortSignal.timeout(15000) });
-  const data = await response.json();
-  return JSON.stringify(data, null, 2);
 }

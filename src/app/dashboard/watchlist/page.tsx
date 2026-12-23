@@ -23,8 +23,8 @@ export default function WatchlistPage() {
       const res = await fetch(`${API}/api/v1/address/${encodeURIComponent(addr)}`);
       if (!res.ok) throw new Error('Failed');
       const data = await res.json();
-      const btc = data?.balance?.confirmed?.btc || '0';
-      const usd = data?.balance?.confirmed?.usd || '$0';
+      const btc = data?.balance?.confirmed?.btc ?? '—';
+      const usd = data?.balance?.confirmed?.usd ? `$${data.balance.confirmed.usd}` : '—';
       setBalances(prev => ({
         ...prev,
         [addr]: { btc, usd, lastSeen: new Date().toLocaleString() },

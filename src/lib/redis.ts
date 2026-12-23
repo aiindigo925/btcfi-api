@@ -19,7 +19,10 @@ export function getRedis(): Redis {
 
 export async function safeGet(key: string): Promise<string | null> {
   try {
-    return await getRedis().get(key);
+    // The client turns stored JSON back into an object by itself. Every caller here expects the text and parses it, so nothing that
+    // was stored could be read again: no cache, no portfolio, no alert (found 2026-12-24).
+    const v: unknown = await getRedis().get(key);
+    return v === null || v === undefined ? null : typeof v === 'string' ? v : JSON.stringify(v);
   } catch {
     return null;
   }

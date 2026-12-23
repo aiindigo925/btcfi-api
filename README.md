@@ -9,55 +9,49 @@ Live at [btcfi.aiindigo.com](https://btcfi.aiindigo.com) · Built by [AI Indigo]
 
 ---
 
-BTCFi API is an agent-native Bitcoin intelligence platform providing 80+ endpoints across Bitcoin, Ethereum, Solana, Lightning Network, Runes, and Taproot Assets. Powered by x402 micropayments — pay $0.01–$0.05 per query in USDC, no API keys or subscriptions required. CoinGecko integration provides multi-currency pricing (38 fiat currencies). AI agents discover endpoints at `/llms.txt` and integrate via MCP, SDK, or raw HTTP.
+Bitcoin data and analysis for people, developers and AI agents: fees, mempool, addresses, transactions, blocks, Lightning, and simple reads for Ethereum and Solana. A few reads are free; everything else needs an API key. AI agents use the hosted MCP server or plain HTTP, and find the list at `/llms.txt`.
 
-## Free Tier
+## Access
 
-100 calls/day per IP — no signup, no API keys, just make a request:
+**Free, no key**, for each visitor and hour: fees, mempool, network and whales 180 each, fee queue 60, one address 30, counts of an address 20, patterns of an address 20.
+
+**Everything else needs an API key.** Ask for one at https://aiindigo.com/contact and send it in the header `X-API-Key`. Each call counts on the daily limit of your key (a batch counts one for each item): free 100, Pro 1,000, Enterprise without a daily limit. Every key has 100 calls a minute.
 
 ```bash
 curl https://btcfi.aiindigo.com/api/v1/fees
 ```
 
+The answer (numbers only as an example, shortened):
+
 ```json
 {
-  "fastest": 12,
-  "30min": 8,
-  "1hr": 5,
-  "economy": 3,
-  "fastestUSD": "$2.40",
-  "recommended": "8 sat/vB"
+  "success": true,
+  "fees": { "recommended": { "fastestFee": 12, "halfHourFee": 8, "hourFee": 5, "economyFee": 3, "minimumFee": 1 }, "unit": "sat/vB" },
+  "estimate": { "typicalTxSize": 250, "fastest": { "satPerByte": 12, "totalSats": 3000, "usd": "..." } },
+  "price": { "btcUsd": "...", "btcEur": "..." }
 }
 ```
 
 ## Quick Start
 
-**AI Agents (MCP):**
-```bash
-npx @aiindigo/btcfi-mcp
-```
+**AI Agents (MCP), hosted, nothing to install:** `https://btcfi.aiindigo.com/api/mcp` (Streamable HTTP). Two tools are free, the others need a BTCFi API key in the header `X-API-Key`. See [mcp/README.md](mcp/README.md).
 
-**SDK:**
-```bash
-npm install @aiindigo/btcfi
-```
+**From code** (plain HTTP, no package needed):
+```js
+const get = (path) => fetch(`https://btcfi.aiindigo.com${path}`, { headers: { 'X-API-Key': 'btcfi_your_key' } }).then((r) => r.json());
 
-```typescript
-import { BTCFi } from "@aiindigo/btcfi";
-
-const btcfi = new BTCFi({ network: "base" });
-const fees = await btcfi.fees();
-const risk = await btcfi.intelligence.risk("bc1q...");
+const { fees } = await get('/api/v1/fees');            // fees.recommended.fastestFee, in sat/vB
+const { blocks } = await get('/api/v1/block/latest');  // blocks[0].height
+const info = await get('/api/v1/address/1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'); // info.balance.confirmed.btc
 ```
 
 **Raw HTTP:**
 ```bash
-# Free endpoint — no auth needed
+# Free, limited
 curl https://btcfi.aiindigo.com/api/v1/mempool
 
-# Paid endpoint — requires x402 micropayment
-curl -X GET https://btcfi.aiindigo.com/api/v1/intelligence/whales \
-  -H "X-Payment: <x402-payment-proof>"
+# With your key
+curl -H "X-API-Key: btcfi_your_key" https://btcfi.aiindigo.com/api/v1/block/latest
 ```
 
 **OpenAPI Spec:**
@@ -69,200 +63,120 @@ https://btcfi.aiindigo.com/openapi.json
 
 ### Core Bitcoin Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/fees` | Fee estimates (fastest, 30min, 1hr, economy) with USD values | $0.01 |
-| `GET /api/v1/mempool` | Mempool summary, tx count, size, fee histogram | $0.01 |
-| `GET /api/v1/address/{addr}` | Address balance, tx count, funded/spent stats | $0.01 |
-| `GET /api/v1/address/{addr}/utxos` | Unspent transaction outputs | $0.01 |
-| `GET /api/v1/address/{addr}/txs` | Transaction history | $0.01 |
-| `GET /api/v1/tx/{txid}` | Full transaction details | $0.01 |
-| `GET /api/v1/tx/{txid}/status` | Confirmation status | $0.01 |
-| `POST /api/v1/tx/broadcast` | Broadcast signed transaction | $0.05 |
-| `GET /api/v1/block/latest` | Latest blocks with details | $0.01 |
-| `GET /api/v1/block/{id}` | Block by height or hash | $0.01 |
+| `GET /api/v1/fees` | Fee estimates (fastest, 30min, 1hr, economy) with USD values | free, 180 an hour |
+| `GET /api/v1/mempool` | Mempool summary, tx count, size, fee histogram | free, 180 an hour |
+| `GET /api/v1/address/{addr}` | Address balance, tx count, funded/spent stats | free, 30 an hour |
+| `GET /api/v1/address/{addr}/utxos` | Unspent transaction outputs | API key |
+| `GET /api/v1/address/{addr}/txs` | Transaction history | API key |
+| `GET /api/v1/tx/{txid}` | Full transaction details | API key |
+| `GET /api/v1/tx/{txid}/status` | Confirmation status | API key |
+| `POST /api/v1/tx/broadcast` | Broadcast signed transaction | API key |
+| `GET /api/v1/block/latest` | Latest blocks with details | API key |
+| `GET /api/v1/block/{id}` | Block by height or hash | API key |
 
 ### Intelligence Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/intelligence/fees` | AI fee prediction (1h, 6h, 24h windows) | $0.02 |
-| `GET /api/v1/intelligence/whales` | Large transaction detection | $0.02 |
-| `GET /api/v1/intelligence/risk/{addr}` | Address risk scoring | $0.02 |
-| `GET /api/v1/intelligence/network` | Hashrate, difficulty, congestion | $0.02 |
-| `GET /api/v1/intelligence/consolidate/{addr}` | UTXO consolidation advice | $0.02 |
-| `GET /api/v1/intelligence/mvrv` | MVRV ratio | $0.02 |
-| `GET /api/v1/intelligence/sopr` | SOPR (Spent Output Profit Ratio) | $0.02 |
-| `GET /api/v1/intelligence/nupl` | NUPL (Net Unrealized Profit/Loss) | $0.02 |
-| `GET /api/v1/intelligence/hodl-waves` | HODL wave distribution | $0.02 |
-
-### Security Endpoints
-
-| Endpoint | Description | Price |
-|----------|-------------|-------|
-| `GET /api/v1/security/threat/{addr}` | YARA-pattern threat analysis (8 patterns) | $0.02 |
-
-### ZK Proof Endpoints
-
-| Endpoint | Description | Price |
-|----------|-------------|-------|
-| `POST /api/v1/zk/balance-proof` | Prove balance ≥ threshold | $0.03 |
-| `POST /api/v1/zk/age-proof` | Prove UTXO age ≥ N blocks | $0.03 |
-| `POST /api/v1/zk/membership` | Prove set membership | $0.03 |
-| `POST /api/v1/zk/verify` | Verify any ZK proof | $0.01 |
-
-### Solv Protocol Endpoints
-
-| Endpoint | Description | Price |
-|----------|-------------|-------|
-| `GET /api/v1/solv/reserves` | SolvBTC supply, backing ratio, TVL | $0.02 |
-| `GET /api/v1/solv/yield` | xSolvBTC APY, yield strategies | $0.02 |
-| `GET /api/v1/solv/liquidity` | Cross-chain SolvBTC distribution | $0.02 |
-| `GET /api/v1/solv/risk` | Multi-factor risk assessment | $0.02 |
+| `GET /api/v1/intelligence/fees` | Fee rates in the queue of this moment, no forecast | free, 60 an hour |
+| `GET /api/v1/intelligence/whales` | Large transactions in our sample | free, 180 an hour |
+| `GET /api/v1/intelligence/activity/{addr}` | Counts of an address, no score | free, 20 an hour |
+| `GET /api/v1/intelligence/patterns/{addr}` | What 8 plain rules see in the last transactions | API key |
+| `GET /api/v1/intelligence/network` | Waiting transactions, block times, fees, next difficulty change | free, 180 an hour |
+| `GET /api/v1/intelligence/mempool-intel` | Waiting transactions by fee step | API key |
+| `GET /api/v1/intelligence/mining` | Hashrate, difficulty, pools of 24 hours | API key |
+| `GET /api/v1/intelligence/l2` | Value on Bitcoin and chains around it (DefiLlama) | API key |
+| `GET /api/v1/intelligence/cluster/{addr}` | Addresses that paid together with this one | API key |
+| `GET /api/v1/intelligence/graph/{addr}` | The same as nodes and edges; /svg for a picture | API key |
+| `GET /api/v1/intelligence/consolidate/{addr}` | What joining the outputs of an address costs | API key |
 
 ### Cross-Chain Endpoints
 
-**Ethereum ($0.01):**
+**Ethereum (API key):**
 | Endpoint | Description |
 |----------|-------------|
 | `GET /api/v1/eth/gas` | ETH gas prices |
 | `GET /api/v1/eth/address/{addr}` | ETH address balance |
 | `GET /api/v1/eth/tx/{hash}` | ETH transaction details |
 
-**Solana ($0.01):**
+**Solana (API key):**
 | Endpoint | Description |
 |----------|-------------|
 | `GET /api/v1/sol/fees` | SOL priority fees |
 | `GET /api/v1/sol/address/{addr}` | SOL address balance |
 
-### Runes Endpoints
-
-| Endpoint | Description | Price |
-|----------|-------------|-------|
-| `GET /api/v1/runes` | List all Bitcoin Runes tokens | $0.02 |
-| `GET /api/v1/runes/trending` | Trending Runes by 24h activity | $0.02 |
-| `GET /api/v1/runes/{ticker}` | Runes token details | $0.02 |
-| `GET /api/v1/runes/{ticker}/holders` | Holder distribution | $0.02 |
-| `GET /api/v1/runes/{ticker}/transfers` | Recent transfers | $0.02 |
-
-### Taproot Assets Endpoints
-
-| Endpoint | Description | Price |
-|----------|-------------|-------|
-| `GET /api/v1/taproot/assets/{addr}` | Taproot Assets held by address | $0.02 |
-| `GET /api/v1/taproot/assets/{addr}/{assetId}` | Taproot Asset details | $0.02 |
-
 ### Lightning Network Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/lightning/node/{pubkey}` | Lightning node info | $0.02 |
-| `GET /api/v1/lightning/channels/{chanId}` | Channel details | $0.02 |
-| `GET /api/v1/lightning/routing-fee` | Routing fee estimate | $0.02 |
-| `GET /api/v1/intelligence/lightning` | Lightning network intelligence | $0.02 |
+| `GET /api/v1/lightning/node/{pubkey}` | Lightning node info | API key |
+| `GET /api/v1/lightning/channels/{chanId}` | Channel details | API key |
+| `GET /api/v1/intelligence/lightning` | Size of the Lightning network | API key |
 
 ### Portfolio Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/portfolio` | List portfolios | $0.01 |
-| `GET /api/v1/portfolio/{userId}` | Get user portfolio | $0.01 |
-| `GET /api/v1/portfolio/{userId}/analytics` | Portfolio analytics | $0.02 |
-| `GET /api/v1/intelligence/portfolio/{addr}` | Address portfolio analysis | $0.02 |
+| `POST /api/v1/portfolio` | Save a portfolio | API key |
+| `GET /api/v1/portfolio/{userId}` | Get your own portfolio | API key |
+| `GET /api/v1/portfolio/{userId}/analytics` | Analytics of your own portfolio | API key |
+| `GET /api/v1/intelligence/portfolio/{addr}` | Balance and age of the coins of one address | API key |
 
 ### Alerts Endpoints
 
-| Endpoint | Description | Price |
+Rules can be saved, but nothing checks them by itself yet: no alert is sent.
+
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/alerts` | List alert rules | Free |
-| `GET /api/v1/alerts/rules` | Manage alert rules | Free |
-| `DELETE /api/v1/alerts/rules/{id}` | Delete alert rule | Free |
-| `GET /api/v1/alerts/history` | Alert trigger history | Free |
-| `POST /api/v1/alerts/evaluate` | Evaluate alert conditions | Free |
+| `GET /api/v1/alerts` | List alert rules | API key |
+| `GET /api/v1/alerts/rules` | Manage alert rules | API key |
+| `DELETE /api/v1/alerts/rules/{id}` | Delete alert rule | API key |
+| `GET /api/v1/alerts/history` | Alert trigger history | API key |
 
 ### Price Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/price` | BTC price (CoinGecko: 38 fiat currencies) | Free |
+| `GET /api/v1/price` | BTC price (CoinGecko: 38 fiat currencies) | API key |
 
-### Real-Time Streams
+### Live streams (a look every 15 to 20 seconds)
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/v1/stream` | SSE: new blocks, fee changes, mempool surges | $0.01 |
-| `GET /api/v1/stream/whales` | SSE: whale transaction alerts (`?min=100` BTC) | $0.01 |
+| `GET /api/v1/stream` | SSE: new blocks, fee changes, mempool surges | API key |
+| `GET /api/v1/stream/whales` | SSE: whale transaction alerts (`?min=100` BTC) | API key |
 
 ### Agent Integration
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/mcp` | MCP server info and tools | Free |
-| `GET /llms.txt` | AI agent discovery file | Free |
-| `GET /api/v1/agent-skills` | Agent skill registry | Free |
+| `GET /api/mcp` | MCP server info and tools | free |
+| `GET /llms.txt` | AI agent discovery file | free |
+| `GET /api/v1/agent-skills` | Agent skill registry | free |
 
 ### System Endpoints
 
-| Endpoint | Description | Price |
+| Endpoint | Description | Access |
 |----------|-------------|-------|
-| `GET /api/health` | System health check | Free |
-| `GET /api/v1/staking/status` | Staking tier and rate limit status | Free |
-
-## Pricing
-
-| Category | Price (USDC) |
-|----------|-------------|
-| Core Bitcoin (fees, mempool, address, tx, block) | $0.01 |
-| Intelligence (whales, risk, MVRV, SOPR, NUPL, HODL waves, cluster, graph) | $0.02 |
-| Security (threat analysis) | $0.02 |
-| Solv Protocol (reserves, yield, liquidity, risk) | $0.02 |
-| Runes (tokens, holders, transfers, trending) | $0.02 |
-| Taproot Assets (asset list, asset details) | $0.02 |
-| Lightning Network (nodes, channels, routing fees) | $0.02 |
-| Portfolio (addresses, analytics) | $0.01–$0.02 |
-| ZK Proofs (balance, age, membership) | $0.03 |
-| Transaction broadcast | $0.05 |
-| Ethereum / Solana | $0.01 |
-| Streams (SSE) | $0.01 |
-| Price (CoinGecko multi-currency) | Free |
-| Alerts (rules, history, evaluate) | Free |
-| System (health, status) | Free |
-| Agent Discovery (/llms.txt, /api/mcp) | Free |
-
-**Free Tier:** 100 calls/day per IP, no signup required.
-
-## Authentication
-
-BTCFi API uses **x402 micropayments** — no API keys, no OAuth, no subscriptions.
-
-1. **Free endpoints** — No authentication. Just make a request.
-2. **Paid endpoints** — Include an `X-Payment` header with a USDC micropayment proof.
-3. **Payment networks:**
-   - **Base** (EVM L2) — Coinbase facilitator, zero fees, ERC-3009
-   - **Solana** — NLx402 by PCEF (nonprofit), zero fees
-
-**Request signing** (optional, for higher rate limits):
-- Wallet-based signing with Ed25519 (Solana) or secp256k1 (EVM)
-- Headers: `X-Signature`, `X-Nonce`, `X-Signer`, `X-Timestamp`
+| `GET /api/health` | System health check | free |
 
 ## Free for Humans
 
-**Completely free — no signup, no API keys, no secrets.** This is a PUBLIC repository. Just open Telegram:
-- **[@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot)** — 38 commands + inline mode:
-  `/start` `/help` `/price` `/whale` `/fear` `/hash` `/mempool` `/halving` `/etf` `/funding` `/dominance` `/mining` `/lightning` `/signal` `/l2` `/block` `/mvrv` `/sopr` `/nupl` `/entity` `/portfolio` `/staking` `/threat` `/eth_addr` `/sol_addr` `/digest` `/alerts` `/watch` `/unwatch` `/watchlist` `/runes` `/ordinals` `/taproot` `/cluster` `/graph` `/batch` `/webhooks` `/premium`
-- **[@BTCFi_Whales](https://t.me/BTCFi_Whales)** — Real-time whale transaction alerts, auto-posted every 15 min
-- **[Web Dashboard](https://btcfi.aiindigo.com/dashboard)** — Live BTC price, fees, mempool, address lookup, whale watch
+**Free, no signup:**
+- **[@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot)** — commands and inline mode:
+  `/address` `/alerts` `/block` `/digest` `/eth_addr` `/eth_gas` `/fees` `/help` `/l2` `/lightning` `/mempool` `/mining` `/network` `/portfolio` `/premium` `/price` `/risk` `/sol_addr` `/sol_fees` `/start` `/threat` `/tx` `/unwatch` `/watch` `/watchlist` `/whale`
+- **[@BTCFi_Whales](https://t.me/BTCFi_Whales)** — Large transactions, posted every 15 min
+- **[Web Dashboard](https://btcfi.aiindigo.com/dashboard)** — BTC price, fees, mempool, address lookup, large transactions
 
 ## Security
 
-- Wallet-based request signing (Ed25519 + secp256k1)
-- Encrypted responses (Curve25519 + XSalsa20-Poly1305)
-- Zero-knowledge proofs (Groth16)
-- 8 YARA-style threat detection patterns
-- Nonce replay protection
-- PEAC Protocol cryptographic receipts
-- Tiered rate limiting (free: 100/min, signed: 500/min, paid: unlimited)
-- NPM supply chain policy: 7-day cooling period, npq guard, lockfile validation
+- API keys with a daily limit; only the hash of a key is stored
+- Limits for each visitor
+- Portfolios, alerts and webhooks belong to one key
+- Webhooks go only to outside addresses, over https
+- Npm packages at least 7 days old, lock file checked
 
 Report vulnerabilities: **security@aiindigo.com**
 
@@ -281,16 +195,14 @@ npm run dev              # Start on port 3001
 Required environment variables:
 - `UPSTASH_REDIS_REST_URL` — Redis connection for caching
 - `UPSTASH_REDIS_REST_TOKEN` — Redis auth token
-- `X402_NETWORK` — Payment network (base or solana)
-- `X402_FACILITATOR_URL` — x402 facilitator endpoint
+- `INTERNAL_API_KEY` — for our own bot; also signs the pass between middleware and routes
 
 ## Documentation
 
 | Doc | Description |
 |-----|-------------|
-| [docs/ROADMAP.md](docs/ROADMAP.md) | Project history and future plans |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System design and endpoint reference |
-| [docs/SECURITY.md](docs/SECURITY.md) | Security model and features |
+| [SECURITY.md](SECURITY.md) | Security model |
+| [docs/old](docs/old) | Older texts, no longer true in every point |
 | [docs/CHANGELOG.md](docs/CHANGELOG.md) | Version history |
 | [NPM-SUPPLY-CHAIN-POLICY.md](NPM-SUPPLY-CHAIN-POLICY.md) | Supply chain security policy |
 
@@ -298,11 +210,11 @@ Required environment variables:
 
 | Package | Description |
 |---------|-------------|
-| [`@aiindigo/btcfi`](https://www.npmjs.com/package/@aiindigo/btcfi) | TypeScript SDK — 28 methods |
-| [`@aiindigo/btcfi-mcp`](https://www.npmjs.com/package/@aiindigo/btcfi-mcp) | MCP Server — 45 tools for Claude, ChatGPT, Gemini |
+| npm `@aiindigo/btcfi`, `@aiindigo/btcfi-mcp` | Older packages, out of date. Use plain HTTP or the hosted MCP server |
+| [btcfi.aiindigo.com/api/mcp](mcp/README.md) | Hosted MCP server, 25 tools. The npm package `@aiindigo/btcfi-mcp` is an older local version |
 | [MCP Registry](https://registry.modelcontextprotocol.io) | `io.github.aiindigo925/btcfi` |
 | [Glama](https://glama.ai/mcp/servers) | Indexed — searchable MCP directory |
-| [@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot) | Telegram bot — 28 commands + inline mode |
+| [@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot) | Telegram bot |
 
 ## Contributing
 
@@ -314,4 +226,4 @@ We welcome contributions! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines.
 
 ---
 
-*No token. No API keys. Just Bitcoin data. Ship > talk.* 🚀
+*No token. Just Bitcoin data. Ship > talk.* 🚀

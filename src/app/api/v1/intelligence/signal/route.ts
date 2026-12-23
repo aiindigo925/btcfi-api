@@ -2,10 +2,12 @@
  * Cycle Composite Signal — Aggregated buy/sell signal with confidence.
  * GET /api/v1/intelligence/signal
  */
+import { MODEL_NOTE, priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getCompositeSignal } from '@/lib/signal';
 
-export async function GET() {
+async function get() {
   try {
     const result = await getCompositeSignal();
 
@@ -14,7 +16,8 @@ export async function GET() {
       data: result,
       meta: {
         endpoint: 'composite-signal',
-        pricing: '$0.05/call (premium)',
+        pricing: priced('$0.05/call (premium)'),
+        note: MODEL_NOTE,
         source: 'cycle-metrics (MVRV, SOPR, NUPL, HODL Waves)',
         cache: '1h TTL',
       },
@@ -30,3 +33,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/signal', get);

@@ -5,10 +5,11 @@
  * Price: $0.01 USDC
  */
 
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { verifyProof } from '@/lib/zk';
 
-export async function POST(request: NextRequest) {
+async function post(request: NextRequest) {
   try {
     const body = await request.json();
     const { proofType, proof, publicInputs } = body;
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest) {
       proofType: result.proofType,
       checks: result.checks,
       _meta: {
-        description: 'Standalone ZK proof verification. Does not require regeneration.',
+        description: 'Checks only the form. It accepts made-up numbers.',
         source: 'btcfi',
         timestamp: new Date().toISOString(),
       },
@@ -50,3 +51,5 @@ export async function POST(request: NextRequest) {
     }, { status: 500 });
   }
 }
+
+export const POST = locked('/api/v1/zk/verify', post);

@@ -1,6 +1,7 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getSolvRisk } from '@/lib/solv';
-export async function GET(request: NextRequest) {
+async function get(request: NextRequest) {
   try {
     const risk = await getSolvRisk();
 
@@ -23,3 +24,5 @@ export async function GET(request: NextRequest) {
     );
   }
 }
+
+export const GET = locked('/api/v1/solv/risk', get);

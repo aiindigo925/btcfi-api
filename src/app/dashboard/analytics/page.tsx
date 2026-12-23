@@ -45,7 +45,7 @@ interface ApiKeyData {
   uptime: {
     totalChecks: number;
     healthyChecks: number;
-    uptimePercent: number;
+    uptimePercent: number | null;
     dailyHealth: Record<string, boolean>;
   };
   recentErrors: Array<{ timestamp: string; endpoint: string; statusCode: number; message: string }>;
@@ -323,9 +323,9 @@ export default function AnalyticsPage() {
           <div style={subValue}>Projected: ${projectedMonthly.toFixed(2)}/mo</div>
         </div>
         <div style={card}>
-          <div style={label}>API Uptime (7d)</div>
-          <div style={{ ...value, color: data.uptime.uptimePercent >= 99 ? '#4ade80' : data.uptime.uptimePercent >= 95 ? '#f7931a' : '#ef4444' }}>{data.uptime.uptimePercent}%</div>
-          <div style={subValue}>{data.uptime.healthyChecks}/{data.uptime.totalChecks || '—'} checks</div>
+          <div style={label}>Good days of the last 7</div>
+          <div style={{ ...value, color: (data.uptime.uptimePercent ?? 0) >= 99 ? '#4ade80' : (data.uptime.uptimePercent ?? 0) >= 95 ? '#f7931a' : '#ef4444' }}>{data.uptime.uptimePercent === null ? 'no data' : `${data.uptime.uptimePercent}%`}</div>
+          <div style={subValue}>{data.uptime.healthyChecks}/{data.uptime.totalChecks || '—'} days, by the last check of the day</div>
         </div>
       </div>
 
@@ -362,7 +362,7 @@ export default function AnalyticsPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '16px', marginBottom: '24px' }}>
         {/* Health Monitoring: Uptime */}
         <div style={card}>
-          <div style={cardTitle}>🛡️ API Uptime (Last 7 Days)</div>
+          <div style={cardTitle}>Last check of each day</div>
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', marginBottom: '12px' }}>
             {uptimeDays.length > 0 ? uptimeDays.map(([date, ok]) => (
               <div key={date} title={`${date}: ${ok ? 'Healthy' : 'Down'}`} style={{ display: 'flex', flexDirection: 'column' as const, alignItems: 'center', gap: '4px' }}>
@@ -373,8 +373,8 @@ export default function AnalyticsPage() {
               <div style={{ color: '#666', fontSize: '12px' }}>No uptime data recorded yet. Data accumulates as the API runs.</div>
             )}
           </div>
-          <div style={{ ...subValue, color: data.uptime.uptimePercent >= 99 ? '#4ade80' : '#ef4444' }}>
-            Overall: {data.uptime.uptimePercent}% uptime
+          <div style={{ ...subValue, color: (data.uptime.uptimePercent ?? 0) >= 99 ? '#4ade80' : '#ef4444' }}>
+            Overall: {data.uptime.uptimePercent === null ? 'no data' : `${data.uptime.uptimePercent}%`} uptime
           </div>
         </div>
 

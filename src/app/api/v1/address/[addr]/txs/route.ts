@@ -1,8 +1,9 @@
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { getAddressTxs, getBtcPrice } from '@/lib/bitcoin';
 import { isValidBitcoinAddress, sanitizeInt, ERRORS } from '@/lib/validation';
 
-export async function GET(
+async function get(
   request: NextRequest,
   { params }: { params: Promise<{ addr: string }> }
 ) {
@@ -59,3 +60,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/address/[addr]/txs', get);

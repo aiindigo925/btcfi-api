@@ -1,39 +1,14 @@
-/**
- * Lightning Network Intelligence
- * Channel capacity, top nodes, and routing data.
- */
+/** The Lightning network in numbers, from mempool.space. No answer is an error, not a zero (2026-12-24). */
+import { fetchBitcoinData } from './bitcoin';
 
-export interface LightningStats {
-  totalCapacity: number;
-  channelCount: number;
-  avgChannelSize: number;
-  topNodes: { alias: string; capacity: number; channels: number }[];
-  capacityTrend: { label: string; pct: number }[];
-}
+const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
 
-export async function getLightningStats(): Promise<LightningStats> {
-  try {
-    const res = await fetch('https://1ml.com/statistics', {
-      headers: { 'Accept': 'application/json' },
-      signal: AbortSignal.timeout(10000),
-    });
-    if (!res.ok) throw new Error('1ML unavailable');
-    const data = await res.json();
-    return {
-      totalCapacity: data.capacity || 0,
-      channelCount: data.num_channels || 0,
-      avgChannelSize: data.num_channels ? (data.capacity / data.num_channels) : 0,
-      topNodes: (data.top_nodes || []).slice(0, 10).map((n: any) => ({
-        alias: n.alias || 'Unknown',
-        capacity: n.capacity || 0,
-        channels: n.num_channels || 0,
-      })),
-      capacityTrend: [
-        { label: '7d', pct: data.capacity_7d_pct || 0 },
-        { label: '30d', pct: data.capacity_30d_pct || 0 },
-      ],
-    };
-  } catch {
-    return { totalCapacity: 0, channelCount: 0, avgChannelSize: 0, topNodes: [], capacityTrend: [] };
-  }
+export async function getLightningStats() {
+  const [stats, ranking] = await Promise.all([fetchBitcoinData('/v1/lightning/statistics/latest'), fetchBitcoinData('/v1/lightning/nodes/rankings').catch(() => null)]);
+  const s = stats?.latest, totalCapacity = num(s?.total_capacity), channelCount = num(s?.channel_count);
+  if (totalCapacity === null || !channelCount) throw new Error('Lightning statistics not readable');
+  return {
+    totalCapacity, channelCount, nodeCount: num(s.node_count), avgChannelSize: Math.round(totalCapacity / channelCount), asOf: s.added ?? null,
+    topNodes: (Array.isArray(ranking?.topByCapacity) ? ranking.topByCapacity : []).filter((n: { alias?: string; capacity?: number }) => n.alias && num(n.capacity) !== null).slice(0, 10).map((n: { alias: string; capacity: number }) => ({ alias: n.alias, capacity: n.capacity })),
+  };
 }

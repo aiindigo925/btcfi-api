@@ -2,10 +2,12 @@
  * Mining Analytics — Pool distribution, hashrate, difficulty.
  * GET /api/v1/intelligence/mining
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getMiningAnalytics } from '@/lib/mining';
 
-export async function GET() {
+async function get() {
   try {
     const result = await getMiningAnalytics();
 
@@ -14,7 +16,7 @@ export async function GET() {
       data: result,
       meta: {
         endpoint: 'mining-analytics',
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
         source: 'mempool.space',
         cache: '10min TTL',
       },
@@ -30,3 +32,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/mining', get);

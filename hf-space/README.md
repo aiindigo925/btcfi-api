@@ -14,23 +14,22 @@ tags:
   - api
   - fintech
   - bitcoin-intelligence
-short_description: Explore the BTCFi Bitcoin Intelligence API — 33 endpoints across Bitcoin, Ethereum & Solana
+short_description: Explore the BTCFi Bitcoin Intelligence API — free reads for Bitcoin
 ---
 
 # BTCFi API Explorer
 
-Interactive demo for the [BTCFi API](https://btcfi.aiindigo.com) — a Bitcoin Intelligence API providing 33 endpoints across Bitcoin, Ethereum, and Solana.
+Interactive demo for the [BTCFi API](https://btcfi.aiindigo.com) — Bitcoin data and analysis.
 
 ## Features
-- Query real-time Bitcoin fees, mempool data, and address info
-- Access AI-powered intelligence: whale detection, risk scoring, fee predictions
-- Cross-chain support: Ethereum gas, SOL fees, and more
-- No API key required — 100 free calls/day per IP
+- Query current Bitcoin fees, mempool data, and address info
+- Large transactions in our sample, counts of an address, the fee queue
+- The reads here need no API key; they are limited for each visitor
 
 ## Links
 - [API Docs](https://btcfi.aiindigo.com)
 - [GitHub](https://github.com/aiindigo925/btcfi-api)
-- [MCP Server](https://btcfi.aiindigo.com/mcp)
+- [MCP Server](https://btcfi.aiindigo.com/docs#mcp-server)
 - [OpenAPI Spec](https://btcfi.aiindigo.com/openapi.json)
 
 Built by [AI Indigo](https://aiindigo.com)

@@ -2,10 +2,12 @@
  * NUPL — Net Unrealized Profit/Loss
  * On-chain cycle metric: aggregate profit/loss state of the market.
  */
+import { MODEL_NOTE, priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextResponse } from 'next/server';
 import { getNuplMetrics } from '@/lib/cycle-metrics';
 
-export async function GET() {
+async function get() {
   try {
     const result = await getNuplMetrics();
 
@@ -15,7 +17,8 @@ export async function GET() {
       meta: {
         endpoint: 'nupl',
         cached: result.cached,
-        pricing: '$0.02/call',
+        pricing: priced('$0.02/call'),
+        note: MODEL_NOTE,
         source: 'mempool.space (derived from MVRV)',
         cache: '1h TTL',
       },
@@ -31,3 +34,5 @@ export async function GET() {
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/nupl', get);

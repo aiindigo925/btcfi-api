@@ -2,16 +2,17 @@
  * Address Cluster Analysis
  * GET /api/v1/intelligence/cluster/:addr
  *
- * Analyzes an address and returns its cluster of linked addresses
- * using multiple heuristic methods.
+ * Addresses that paid together with this one (inputs of the same transaction).
  */
+import { priced } from '@/lib/offer';
+import { locked } from '@/lib/pass';
 import { NextRequest, NextResponse } from 'next/server';
 import { analyzeAddress } from '@/lib/address-graph';
 import { isValidBitcoinAddress, ERRORS } from '@/lib/validation';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(
+async function get(
   _request: NextRequest,
   { params }: { params: Promise<{ addr: string }> },
 ) {
@@ -29,8 +30,7 @@ export async function GET(
       data: result,
       meta: {
         endpoint: 'address-cluster',
-        pricing: '$0.02/call',
-        heuristics: ['common_input', 'change_detection', 'entity_label', 'temporal_proximity'],
+        pricing: priced('$0.02/call'),
         source: 'mempool.space',
       },
     });
@@ -45,3 +45,5 @@ export async function GET(
     );
   }
 }
+
+export const GET = locked('/api/v1/intelligence/cluster/[addr]', get);

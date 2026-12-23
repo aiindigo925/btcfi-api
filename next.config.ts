@@ -20,6 +20,9 @@ const nextConfig: NextConfig = {
 
   // Powered-by header removal
   poweredByHeader: false,
+
+  // We show no pictures through the picture tool of Next, which has had holes: switched off (2026-12-24)
+  images: { unoptimized: true },
 };
 
 export default nextConfig;
