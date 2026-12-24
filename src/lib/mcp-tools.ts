@@ -36,7 +36,7 @@ const RAW_TX = text('Signed transaction in hex', (s) => s.length <= 200_000 && s
 const list = (description: string): Kind =>
   ({ schema: { type: 'array', items: { type: 'string' }, maxItems: 50, description }, ok: (v) => Array.isArray(v) && v.length <= 50 && v.every((x) => ADDRESS.ok(x)), say: 'a list of at most 50 Bitcoin addresses' });
 
-type Args = Record<string, unknown>;
+export type Args = Record<string, unknown>;
 export interface ToolDef {
   name: string;
   description: string;
@@ -99,29 +99,4 @@ export function wrongArguments(t: ToolDef, args: unknown): string | null {
   for (const k of t.required) if (a[k] === undefined || a[k] === null) return `The argument "${k}" is missing: ${t.args[k].say}.`;
   for (const [k, v] of Object.entries(a)) if (v !== undefined && !t.args[k].ok(v)) return `The argument "${k}" must be ${t.args[k].say}.`;
   return null;
-}
-
-/**
- * Calls our own REST API the way a visitor does: with the caller's key for tools that need one, with nothing for free ones.
- * Second lock: the finished address must still be below the address of the tool.
- */
-export async function callTool(t: ToolDef, args: Args, apiKey: string | null): Promise<{ ok: boolean; text: string }> {
-  const wrong = wrongArguments(t, args);
-  if (wrong) return { ok: false, text: wrong };
-  if (!isFreeTool(t) && !apiKey) return { ok: false, text: 'This tool needs a BTCFi API key.' };
-
-  const base = process.env.BTCFI_API_URL || (process.env.VERCEL_URL ? `https://${process.env.VERCEL_URL}` : 'https://btcfi.aiindigo.com');
-  const url = new URL(`${base}${t.endpoint}${t.path?.(args, (v) => encodeURIComponent(String(v))) ?? ''}`);
-  if (url.origin !== new URL(base).origin || !(url.pathname === t.endpoint || url.pathname.startsWith(`${t.endpoint}/`))) return { ok: false, text: 'These arguments are not possible.' };
-
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  if (!isFreeTool(t)) headers['X-API-Key'] = apiKey!;
-  if (t.body) headers['Content-Type'] = 'application/json';
-  try {
-    const r = await fetch(url, { method: t.method, headers, body: t.body ? JSON.stringify(t.body(args)) : undefined, signal: AbortSignal.timeout(20_000), redirect: 'error', cache: 'no-store' });
-    return { ok: r.ok, text: JSON.stringify(await r.json(), null, 2) };
-  } catch (err) {
-    console.error(`[mcp] ${t.name}:`, (err as Error)?.message);
-    return { ok: false, text: 'The BTCFi API did not answer. Try again in a moment.' };
-  }
 }

@@ -16,6 +16,9 @@ const WHALES = { // only with TEST_WHALES
   '/v1/lightning/statistics/latest': { latest: { total_capacity: 4e11, channel_count: 40000, node_count: 12000, added: 'x' } },
   '/v1/lightning/nodes/rankings': { topByCapacity: [{ alias: 'Node One', capacity: 5e10 }] },
   '/v2/chains': [{ name: 'Bitcoin', tvl: 6e9 }, { name: 'Merlin', tvl: 1e9 }],
+  [`/tx/${'a'.repeat(64)}`]: { txid: 'a'.repeat(64), version: 2, locktime: 0, size: 200, weight: 800, fee: 1000, vin: [], vout: [{ value: 5000 }], status: { confirmed: true, block_height: 899999 } },
+  '/block-height/5': 'h5', '/block/h5': { id: 'h5', height: 5, timestamp: 1_300_000_000, mediantime: 1_300_000_000, tx_count: 1 },
+  [`/node/02${'a'.repeat(64)}`]: { pub_key: `02${'a'.repeat(64)}`, alias: 'Node One', capacity: 5e8, channelcount: 3 }, '/channel/123456': { channelID: '123456', capacity: 1e6, node1Alias: 'Node One' },
 };
 function canned(u) {
   const p = u.pathname;
@@ -36,8 +39,12 @@ function canned(u) {
   if (u.hostname === 'api.telegram.org') return { ok: true, result: { message_id: 1, chat: { id: 1 }, id: 1, is_bot: true, first_name: 'b', username: 'b' } };
   return {};
 }
+// the app must never call itself over the network, neither on its own port nor by its public name
+const ownPort = process.env.TEST_OWN_PORT;
+const isSelf = (host, port) => /(^|\.)btcfi\.aiindigo\.com$/.test(host) || (local(host) && !!ownPort && String(port) === ownPort);
 globalThis.fetch = async (input, init) => {
   const u = new URL(typeof input === 'string' ? input : input.url ?? String(input));
+  if (isSelf(u.hostname, u.port)) { await note({ self: u.href }); throw new TypeError('no call to ourselves in the test'); }
   if (local(u.hostname)) return real(input, init);
   await note({ url: u.href, method: init?.method ?? 'GET', headers: Object.fromEntries(new Headers(init?.headers)), body: typeof init?.body === 'string' ? init.body : null });
   if (u.hostname.startsWith('redirect.')) return new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/' } });
@@ -60,6 +67,7 @@ const net = require('node:net');
 const connect = net.Socket.prototype.connect;
 net.Socket.prototype.connect = function (...a) {
   const o = Array.isArray(a[0]) ? a[0][0] : a[0];
+  if (o && typeof o === 'object' && !o.path && isSelf(o.host ?? 'localhost', o.port)) { note({ self: `${o.host}:${o.port}` }); this.destroy(Object.assign(new Error('no call to ourselves in the test'), { code: 'ETEST' })); return this; }
   if (o && typeof o === 'object' && !o.path && o.host && !local(o.host)) {
     const done = (address) => { note({ socket: address, host: o.host }); this.destroy(Object.assign(new Error('no outside connections in the test'), { code: 'ETEST' })); };
     if (o.lookup && !net.isIP(o.host)) o.lookup(o.host, { all: false, hints: 0 }, (err, address) => (err ? this.destroy(err) : done(Array.isArray(address) ? address[0].address : address)));

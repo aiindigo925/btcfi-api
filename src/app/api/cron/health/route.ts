@@ -5,20 +5,29 @@
  * Checks all upstream services and logs failures.
  */
 
+import { run, type Route } from '@/lib/mcp-call';
 import { isCron } from '@/lib/require-key';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-async function checkEndpoint(url: string, timeout = 5000): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
+async function check(timeoutMs: number, ask: () => Promise<Response>): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
   const start = Date.now();
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(timeout) });
+    const late = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('no answer in time')), timeoutMs); });
+    const res = await Promise.race([ask(), late]);
     return { ok: res.ok, latencyMs: Date.now() - start };
   } catch (err) {
     return { ok: false, latencyMs: Date.now() - start, error: err instanceof Error ? err.message : 'Unknown' };
+  } finally {
+    clearTimeout(timer);
   }
 }
+
+/** Our own part: middleware and route in this process, no network call to ourselves. Every check is a visitor of its own, so no limit stops it. */
+const inside = (path: string, load: () => Promise<Route>) =>
+  run(new URL(`https://btcfi.aiindigo.com${path}`), 'GET', { accept: 'application/json', 'x-forwarded-for': `scheduler-${crypto.randomUUID()}` }, undefined, path, load);
 
 const CRON_SECRET = process.env.CRON_SECRET || '';
 
@@ -34,14 +43,10 @@ export async function GET(request: Request) {
     }
   }
 
-  const base = process.env.VERCEL_URL
-    ? `https://${process.env.VERCEL_URL}`
-    : 'https://btcfi.aiindigo.com';
-
   const checks = await Promise.all([
-    checkEndpoint(`${base}/api/health`),
-    checkEndpoint(`${base}/api/v1`),
-    checkEndpoint('https://mempool.space/api/v1/fees/recommended'),
+    check(20_000, () => inside('/api/health', () => import('@/app/api/health/route'))), // it asks all sources, one after the other
+    check(5_000, () => inside('/api/v1', () => import('@/app/api/v1/route'))),
+    check(5_000, () => fetch('https://mempool.space/api/v1/fees/recommended', { signal: AbortSignal.timeout(5_000) })),
   ]);
 
   const [health, index, mempool] = checks;

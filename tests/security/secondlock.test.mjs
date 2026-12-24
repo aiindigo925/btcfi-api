@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
-import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync } from 'node:fs';
+import { cpSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -32,7 +32,9 @@ const fill = (r) => r.replace('[addr]', ADDR).replace('[txid]', 'a'.repeat(64)).
 test('with the middleware taken out, every route behind the wall stays shut, payments off and on; only a right pass opens', { timeout: 500_000 }, async () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'btcfi-nomw-'));
   for (const f of ['src', 'public', 'package.json', 'next.config.ts', 'tsconfig.json', 'next-env.d.ts']) cpSync(path.join(DIR, f), path.join(dir, f), { recursive: true });
-  symlinkSync(realpathSync(path.join(DIR, 'node_modules')), path.join(dir, 'node_modules')); rmSync(path.join(dir, 'src/middleware.ts'));
+  symlinkSync(realpathSync(path.join(DIR, 'node_modules')), path.join(dir, 'node_modules'));
+  // one that lets everything through and signs nothing, as if a request had gone around it (the MCP server imports the file, so it must exist)
+  writeFileSync(path.join(dir, 'src/middleware.ts'), "import { NextResponse, type NextRequest } from 'next/server';\nexport const middleware = async (_: NextRequest) => NextResponse.next();\nexport const config = { matcher: ['/api/:path*'] };\n");
   try {
     for (const on of ['false', 'true']) {
       const a = await startApp({ X402_ENABLED: on }, dir);
@@ -50,6 +52,7 @@ test('with the middleware taken out, every route behind the wall stays shut, pay
         assert.equal((await a.call('/api/v1/fees', { headers: { 'x-btcfi-pass': pass('GET', '/api/v1/fees') } })).status, 200);
         for (const p of ['/api/v1/portfolio/me', '/api/v1/webhooks', '/api/v1/alerts', '/api/v1/alerts/rules', '/api/admin/stats', '/api/cron/whales']) assert.equal((await a.call(p)).status, 401, p);
         assert.equal((await a.call('/api/v1/staking/status')).status, 410);
+        const k = await a.key(); for (const t of ['btcfi_get_fees', 'btcfi_whale_alert']) { const r = await a.tool(t, {}, { headers: { 'x-api-key': k.key } }); assert.equal(r.isError, true, `${t}: no signed pass, no answer`); assert.doesNotMatch(r.out, /"success": true/); }
       } finally { await a.stop(); }
     }
   } finally { rmSync(dir, { recursive: true, force: true }); }

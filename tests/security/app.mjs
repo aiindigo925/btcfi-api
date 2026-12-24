@@ -18,7 +18,7 @@ export async function startApp(extra = {}, dir = DIR) {
     PATH: process.env.PATH, HOME: process.env.HOME, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
     NODE_OPTIONS: `--require ${path.join(HERE, 'preload.cjs')}`, TEST_OUTSIDE_URL: out.url,
     UPSTASH_REDIS_REST_URL: redis.url, UPSTASH_REDIS_REST_TOKEN: 'test', INTERNAL_API_KEY: INTERNAL, ADMIN_API_KEY: ADMIN, CRON_SECRET: CRON,
-    TELEGRAM_BOT_TOKEN: '1:test', TELEGRAM_SECRET_TOKEN: TG, PEAC_SIGNING_KEY: 'test-peac', BTCFI_API_URL: base, X402_ENABLED: 'false', // as at the go-live; tests of the payments switch it on
+    TELEGRAM_BOT_TOKEN: '1:test', TELEGRAM_SECRET_TOKEN: TG, PEAC_SIGNING_KEY: 'test-peac', TEST_OWN_PORT: String(port), X402_ENABLED: 'false', // as at the go-live; tests of the payments switch it on
    
     X402_FACILITATOR_URL: fac.url, NLX402_URL: `${fac.url}/sol`, SOLANA_RPC_URL: 'https://rpc.example/?api-key=SECRET-IN-ADDRESS', ...extra,
   };

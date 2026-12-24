@@ -53,7 +53,7 @@ The analysis on top uses plain rules in `src/lib`, no AI model. The rule is desc
 
 ## MCP server
 
-`POST /api/mcp`, Streamable HTTP, no sessions, 25 tools (`src/lib/mcp-tools.ts`). Every argument is checked before it goes into an address. A tool call goes to our own REST API with the key of the caller, so the same limits count. Two tools are free. The folder `mcp/` holds an older package that runs locally; it is out of date.
+`POST /api/mcp`, Streamable HTTP, no sessions, 25 tools (`src/lib/mcp-tools.ts`). Every argument is checked before it goes into an address. A tool call runs inside the same process (`src/lib/mcp-call.ts`): first the middleware with the key of the caller, then the route with its second lock. So the same checks and limits count as for the REST API, and nothing is called over the network to reach ourselves. Two tools are free. The folder `mcp/` holds an older package that runs locally; it is out of date.
 
 ## Bot and channel
 

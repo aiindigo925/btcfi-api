@@ -4,7 +4,7 @@
  * Who may do what:
  *   without a key   the free tools only, limited for each visitor and for all visitors together;
  *   with a key      the caller sends his own BTCFi API key, X-API-Key or Authorization: Bearer. The key is checked here, and again by
- *                   the REST API, where the call counts on his daily limit.
+ *                   the middleware of the REST API, where the call counts on his daily limit. No network call to ourselves (lib/mcp-call.ts).
  *
  * { "mcpServers": { "btcfi": { "url": "https://btcfi.aiindigo.com/api/mcp", "headers": { "X-API-Key": "btcfi_..." } } } }
  */
@@ -12,14 +12,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { validateApiKey } from '@/lib/api-keys';
 import { clientIp } from '@/lib/client-ip';
 import { hit } from '@/lib/limits';
-import { TOOLS, callTool, inputSchema, isFreeTool, priceText, wrongArguments } from '@/lib/mcp-tools';
+import { callTool } from '@/lib/mcp-call';
+import { TOOLS, inputSchema, isFreeTool, priceText, wrongArguments } from '@/lib/mcp-tools';
 import { getPriceForPath, x402Enabled } from '@/lib/x402';
 
 export const dynamic = 'force-dynamic';
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_BODY = 256 * 1024;
-/** Calls without a key. All together stay below the 100 a minute that the REST API gives one address (ours). */
+/** Calls without a key. They also count on the 100 a minute that the REST API gives each visitor. */
 const FREE = { visitorMinute: 10, visitorDay: 200, allMinute: 60, allDay: 10_000 };
 const KEYED_VISITOR_MINUTE = 60;
 const GET_KEY = 'Ask for a key at https://aiindigo.com/contact and send it in the header X-API-Key.';
@@ -100,7 +101,7 @@ export async function POST(request: NextRequest) {
   }
   const wrong = wrongArguments(tool, args);
   if (wrong) return said(id, wrong, true);
-  const r = await callTool(tool, args, key);
+  const r = await callTool(tool, args, key, clientIp(request.headers));
   return said(id, r.text, !r.ok);
 }
 

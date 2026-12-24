@@ -62,6 +62,8 @@ The version field in the answers of the API and in `package.json` still says 3.0
 
 **Channel and pages:** posts say what was seen and no longer compare amounts with cars or houses. `/safe` tells what the chain shows and gives no verdict.
 
+**Fixed after the release:** tools of the MCP server that need a key answered with an error, also with a valid key. They work now.
+
 ### Security
 
 - Every route that needs a key has a second lock and no longer relies on the middleware alone.
