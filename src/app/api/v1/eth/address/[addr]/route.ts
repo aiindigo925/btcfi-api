@@ -9,8 +9,10 @@ async function get(_req: NextRequest, { params }: { params: Promise<{ addr: stri
     const data = await getEthAddress(addr);
     return NextResponse.json({ success: true, data, meta: { endpoint: 'eth-address', pricing: priced('$0.01/call') } });
   } catch (err) {
-    const msg = err instanceof Error && err.message.startsWith('Invalid') ? err.message : 'Failed to fetch ETH address'; // no inner texts: they can hold the address of our RPC
-    const status = msg.includes('Invalid') ? 400 : 500;
+    const bad = err instanceof Error && err.message === 'Invalid Ethereum address'; // our own text, word for word
+    if (!bad) console.error('[eth/address]', err);
+    const msg = bad ? 'Invalid Ethereum address' : 'No Ethereum source answered. This says nothing about the address.'; // no inner texts: they can hold the address of our RPC
+    const status = bad ? 400 : 503;
     return NextResponse.json({ success: false, error: msg }, { status });
   }
 }

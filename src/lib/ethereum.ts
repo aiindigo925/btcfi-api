@@ -1,93 +1,81 @@
 /**
- * Ethereum Data Provider — MP5 Phase 8
- * Uses ethers.js with public RPC fallback.
+ * Ethereum, read only: gas, one address, one transaction. Asked at the public addresses of lib/rpc.ts, one after the other.
+ * What a source does not give is null, and nobody answering is an error. No value is ever 0 instead.
  */
 
 import { ethers } from 'ethers';
+import { withEvm, type Ask } from '@/lib/rpc';
 
-const RPC_URL = process.env.ETH_RPC_URL || 'https://eth.llamarpc.com';
-const FALLBACK_RPC = 'https://rpc.ankr.com/eth';
-
-let _provider: ethers.JsonRpcProvider | null = null;
-
-function getProvider(): ethers.JsonRpcProvider {
-  if (!_provider) {
-    _provider = new ethers.JsonRpcProvider(RPC_URL);
-  }
-  return _provider;
-}
-
-async function withFallback<T>(fn: (provider: ethers.JsonRpcProvider) => Promise<T>): Promise<T> {
-  try {
-    return await fn(getProvider());
-  } catch {
-    const fallback = new ethers.JsonRpcProvider(FALLBACK_RPC);
-    return await fn(fallback);
-  }
-}
+/** A number of the chain ("0x1f"). Anything else is no answer, and the next address is asked. */
+const int = (v: unknown): bigint => {
+  if (typeof v !== 'string' || !/^0x[0-9a-f]+$/i.test(v)) throw new Error('RPC gave no number');
+  return BigInt(v);
+};
+const gwei = (v: bigint | null) => (v === null ? null : (Number(v) / 1e9).toFixed(2));
+const maybe = (v: unknown) => (v === null || v === undefined ? null : int(v));
+type Obj = Record<string, unknown>;
+const isObj = (v: unknown): v is Obj => !!v && typeof v === 'object';
 
 export async function getEthGas() {
-  return withFallback(async (provider) => {
-    const feeData = await provider.getFeeData();
-    const block = await provider.getBlock('latest');
-    const gasPrice = feeData.gasPrice ? (Number(feeData.gasPrice) / 1e9).toFixed(2) : null;
-    const maxFee = feeData.maxFeePerGas ? (Number(feeData.maxFeePerGas) / 1e9).toFixed(2) : null;
-    const maxPriority = feeData.maxPriorityFeePerGas ? (Number(feeData.maxPriorityFeePerGas) / 1e9).toFixed(2) : null;
-    const baseFee = block?.baseFeePerGas ? (Number(block.baseFeePerGas) / 1e9).toFixed(2) : null;
-
+  const { value } = await withEvm('ethereum', async (ask) => {
+    const [block, price, tip] = await Promise.all([ask('eth_getBlockByNumber', ['latest', false]), ask('eth_gasPrice'), ask('eth_maxPriorityFeePerGas').catch(() => null)]);
+    if (!isObj(block)) throw new Error('RPC gave no block');
+    const base = maybe(block.baseFeePerGas), priority = maybe(tip);
     return {
-      gasPrice: { gwei: gasPrice },
-      baseFee: { gwei: baseFee },
-      maxFeePerGas: { gwei: maxFee },
-      maxPriorityFeePerGas: { gwei: maxPriority },
-      blockNumber: block?.number ?? null,
-      timestamp: block?.timestamp ?? null,
+      gasPrice: { gwei: gwei(int(price)) },
+      baseFee: { gwei: gwei(base) },
+      maxFeePerGas: { gwei: base === null || priority === null ? null : gwei(base * BigInt(2) + priority) },
+      maxPriorityFeePerGas: { gwei: gwei(priority) },
+      blockNumber: Number(int(block.number)),
+      timestamp: Number(int(block.timestamp)),
     };
   });
+  return value;
 }
 
 export async function getEthAddress(addr: string) {
   if (!ethers.isAddress(addr)) throw new Error('Invalid Ethereum address');
-  return withFallback(async (provider) => {
-    const [balance, txCount, code] = await Promise.all([
-      provider.getBalance(addr),
-      provider.getTransactionCount(addr),
-      provider.getCode(addr),
-    ]);
-    const ethBalance = ethers.formatEther(balance);
-    const isContract = code !== '0x';
-
-    return {
-      address: addr,
-      balance: { wei: balance.toString(), eth: ethBalance },
-      transactionCount: txCount,
-      isContract,
-    };
+  const { value } = await withEvm('ethereum', async (ask) => {
+    const [balance, count, code] = await Promise.all([ask('eth_getBalance', [addr, 'latest']), ask('eth_getTransactionCount', [addr, 'latest']), ask('eth_getCode', [addr, 'latest'])]);
+    if (typeof code !== 'string' || !/^0x([0-9a-f]{2})*$/i.test(code)) throw new Error('RPC gave no code');
+    const wei = int(balance);
+    return { address: addr, balance: { wei: wei.toString(), eth: ethers.formatEther(wei) }, transactionCount: Number(int(count)), isContract: code !== '0x' };
   });
+  return value;
+}
+
+/** The transaction and its receipt. One address may not know it yet, so the others are asked too before we say "not found". */
+class Unknown extends Error {}
+async function lookUp(ask: Ask, hash: string) {
+  const tx = await ask('eth_getTransactionByHash', [hash]);
+  if (tx === null) throw new Unknown('Transaction not found');
+  if (!isObj(tx) || String(tx.hash).toLowerCase() !== hash.toLowerCase()) throw new Error('RPC gave another transaction');
+  const block = maybe(tx.blockNumber);
+  const [receipt, head] = block === null ? [null, null] : await Promise.all([ask('eth_getTransactionReceipt', [hash]), ask('eth_blockNumber').then(int)]);
+  if (block !== null && !isObj(receipt)) throw new Error('RPC gave no receipt');
+  const r = receipt as Obj | null, wei = int(tx.value), gasPrice = maybe(tx.gasPrice), paid = maybe(r?.effectiveGasPrice);
+  return {
+    hash: String(tx.hash),
+    from: ethers.getAddress(String(tx.from)),
+    to: tx.to ? ethers.getAddress(String(tx.to)) : null,
+    value: { wei: wei.toString(), eth: ethers.formatEther(wei) },
+    gasLimit: int(tx.gas).toString(),
+    gasPrice: gasPrice === null ? null : `${gwei(gasPrice)} gwei`,
+    nonce: Number(int(tx.nonce)),
+    blockNumber: block === null ? null : Number(block),
+    status: r ? (r.status === undefined ? null : int(r.status) === BigInt(1) ? 'success' : 'failed') : 'pending',
+    gasUsed: maybe(r?.gasUsed)?.toString() ?? null,
+    effectiveGasPrice: paid === null ? null : `${gwei(paid)} gwei`,
+    confirmations: block === null || head === null ? 0 : Math.max(1, Number(head - block) + 1), // the block of the transaction is the first
+  };
 }
 
 export async function getEthTx(hash: string) {
   if (!/^0x[a-fA-F0-9]{64}$/.test(hash)) throw new Error('Invalid transaction hash');
-  return withFallback(async (provider) => {
-    const [tx, receipt] = await Promise.all([
-      provider.getTransaction(hash),
-      provider.getTransactionReceipt(hash),
-    ]);
-    if (!tx) throw new Error('Transaction not found');
-
-    return {
-      hash: tx.hash,
-      from: tx.from,
-      to: tx.to,
-      value: { wei: tx.value.toString(), eth: ethers.formatEther(tx.value) },
-      gasLimit: tx.gasLimit.toString(),
-      gasPrice: tx.gasPrice ? (Number(tx.gasPrice) / 1e9).toFixed(2) + ' gwei' : null,
-      nonce: tx.nonce,
-      blockNumber: tx.blockNumber,
-      status: receipt ? (receipt.status === 1 ? 'success' : 'failed') : 'pending',
-      gasUsed: receipt?.gasUsed?.toString() || null,
-      effectiveGasPrice: receipt?.gasPrice ? (Number(receipt.gasPrice) / 1e9).toFixed(2) + ' gwei' : null,
-      confirmations: receipt ? await provider.getBlockNumber() - (receipt.blockNumber || 0) : 0,
-    };
-  });
+  let unknown: Unknown | undefined; // somebody answered properly and does not know it
+  try {
+    return (await withEvm('ethereum', async (ask) => { try { return await lookUp(ask, hash); } catch (err) { if (err instanceof Unknown) unknown = err; throw err; } })).value;
+  } catch (err) {
+    throw unknown ?? err;
+  }
 }

@@ -1,3 +1,5 @@
+> **Old, not true any more, see [API.md](../../API.md).**
+
 ---
 title: "Building a Bitcoin Intelligence API: Architecture Decisions Behind 45 Endpoints"
 description: "How we built btcfi.aiindigo.com — a 45-endpoint Bitcoin intelligence platform for AI agents, powered by x402 micropayments, zero-knowledge proofs, and MCP."

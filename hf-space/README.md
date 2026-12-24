@@ -14,7 +14,7 @@ tags:
   - api
   - fintech
   - bitcoin-intelligence
-short_description: Explore the BTCFi Bitcoin Intelligence API — free reads for Bitcoin
+short_description: Free Bitcoin reads of the BTCFi API
 ---
 
 # BTCFi API Explorer
@@ -27,7 +27,7 @@ Interactive demo for the [BTCFi API](https://btcfi.aiindigo.com) — Bitcoin dat
 - The reads here need no API key; they are limited for each visitor
 
 ## Links
-- [API Docs](https://btcfi.aiindigo.com)
+- [API Docs](https://btcfi.aiindigo.com/docs)
 - [GitHub](https://github.com/aiindigo925/btcfi-api)
 - [MCP Server](https://btcfi.aiindigo.com/docs#mcp-server)
 - [OpenAPI Spec](https://btcfi.aiindigo.com/openapi.json)

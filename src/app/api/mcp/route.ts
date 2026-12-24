@@ -17,6 +17,7 @@ import { TOOLS, inputSchema, isFreeTool, priceText, wrongArguments } from '@/lib
 import { getPriceForPath, x402Enabled } from '@/lib/x402';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60; // seconds; an answer can wait for several outside sources
 
 const VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_BODY = 256 * 1024;

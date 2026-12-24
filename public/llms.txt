@@ -37,6 +37,8 @@ MCP Server: https://btcfi.aiindigo.com/api/mcp (hosted, Streamable HTTP, 25 tool
 - POST /api/v1/tx/broadcast — Broadcast signed transaction
 - GET /api/v1/block/latest — Latest blocks with details
 - GET /api/v1/block/{id} — Block by height or hash
+- GET /api/v1/price — Bitcoin price in USD and EUR (?source=coingecko for more currencies)
+- POST /api/v1/batch — Balances and counts for up to 50 addresses each (body: addresses[], activity[])
 
 ## Intelligence Endpoints
 - GET /api/v1/intelligence/fees — Fee rates in the queue of this moment, no forecast
@@ -50,6 +52,9 @@ MCP Server: https://btcfi.aiindigo.com/api/mcp (hosted, Streamable HTTP, 25 tool
 - GET /api/v1/intelligence/cluster/{addr} — Addresses that paid together with this one
 - GET /api/v1/intelligence/graph/{addr} — The same as nodes and edges; /svg for a picture
 - GET /api/v1/intelligence/consolidate/{addr} — What joining the outputs of an address costs
+- GET /api/v1/intelligence/portfolio/{addr} — Balance and age of the coins of one address
+- GET /api/v1/intelligence/lightning — Size of the Lightning network
+- GET /api/v1/lightning/node/{pubkey}, GET /api/v1/lightning/channels/{chanId} — One node, one channel (1ML)
 
 ## Live streams (a look every 15 to 20 seconds)
 - GET /api/v1/stream — SSE: new blocks, fee changes, mempool surges
@@ -77,7 +82,7 @@ Not running yet: you can register and test a webhook, but nothing sends it by it
 - price_above: would fire when BTC price crosses above threshold
 - price_below: would fire when BTC price crosses below threshold
   (price_above and price_below need a threshold in dollars)
-- fee_spike: would fire when fee rate > 2x 24h average
+- fee_spike: would fire when the fast fee is more than twice the mean of the last two readings
 - block_mined: would fire on every new block
 
 ### Webhook Payload
@@ -102,7 +107,9 @@ Verify signature using your webhook secret with HMAC-SHA256.
 ## Agent Integration
 - MCP: https://btcfi.aiindigo.com/api/mcp
 - Telegram: @BTC_Fi_Bot for free human access (commands and inline mode)
-- Chrome Extension: Price badge, large transactions, address look
+- Browser extension: source in the folder chrome-extension of the repository, not in a store
+
+All addresses with method, access and limit: https://github.com/aiindigo925/btcfi-api/blob/main/docs/API.md
 
 ## Contact
 - Website: https://btcfi.aiindigo.com

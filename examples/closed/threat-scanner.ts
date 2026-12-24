@@ -1,3 +1,4 @@
+// Old, not true any more, see ../read-the-api.mjs. It uses functions that do not exist and answers that are closed.
 /**
  * Threat Scanner — Example Agent
  *

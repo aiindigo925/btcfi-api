@@ -1,3 +1,5 @@
+> **Old, not true any more, see [ROADMAP.md](../ROADMAP.md).**
+
 # BTCFi API — Roadmap
 
 **Product:** BTCFi API — Bitcoin Data & Intelligence for AI Agents

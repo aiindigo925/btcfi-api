@@ -1,3 +1,4 @@
+// Old draft, not in use. BTCFi offers no staking, and no address of this program is ours to pay to. See ../../docs/API.md, "Closed".
 use anchor_lang::prelude::*;
 use anchor_spl::token::{self, Token, TokenAccount, Transfer};
 

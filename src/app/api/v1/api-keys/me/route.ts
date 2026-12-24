@@ -109,7 +109,7 @@ export async function GET(request: NextRequest) {
           tier: info.tier,
           label: tierConfig.label,
           dailyLimit: tierConfig.dailyLimit === Infinity ? 'unlimited' : tierConfig.dailyLimit,
-          monthlyPrice: tierConfig.monthlyPrice,
+          monthlyPrice: null, // we name no prices for plans; the field stays for programs that read it
         },
         label: info.label,
         created: info.created,

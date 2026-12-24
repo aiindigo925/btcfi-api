@@ -8,8 +8,10 @@
  * Signing: HMAC-SHA256 (upgradeable to Ed25519 when keypair is configured)
  */
 
+import { paymentsOn } from '@/lib/offer';
+
 const PEAC_SECRET = process.env.PEAC_SIGNING_KEY;
-if (!PEAC_SECRET) {
+if (paymentsOn() && !PEAC_SECRET) { // receipts are for payments only
   console.error('[PEAC] FATAL: PEAC_SIGNING_KEY not set. Receipt generation DISABLED.');
 }
 const PEAC_VERSION = '0.9.15';
@@ -65,7 +67,7 @@ export async function generatePEACReceipt(
   network: string,
   responseBody: string
 ): Promise<string> {
-  if (!PEAC_SECRET) {
+  if (!paymentsOn() || !PEAC_SECRET) {
     return '';
   }
   const payload: PEACReceiptPayload = {

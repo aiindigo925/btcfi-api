@@ -47,9 +47,12 @@ A test keeps the list of addresses and the locked routes the same.
 | Price | mempool.space; CoinGecko for more currencies |
 | Lightning nodes and channels | [1ML](https://1ml.com) |
 | Value on Bitcoin and chains around it | [DefiLlama](https://defillama.com) |
-| Ethereum, Solana | public RPC servers |
+| Ethereum | public servers without a key, one after the other: PublicNode, dRPC, OnFinality (`src/lib/rpc.ts`; your own with `ETH_RPC_URL`) |
+| Solana | the public server of Solana |
 
 The analysis on top uses plain rules in `src/lib`, no AI model. The rule is described in the answer or in [API.md](API.md). For example, addresses are linked only when they paid together in one transaction, and the answer says that this can be wrong.
+
+For Ethereum all values of one answer come from the same server. A refusal, a web page, a wrong chain or no answer within 4 seconds leads to the next one. All tries together take 15 seconds at most. Only read calls are made, and only with the address or transaction you asked for.
 
 ## MCP server
 

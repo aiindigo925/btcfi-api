@@ -14,7 +14,7 @@ export async function GET(request: NextRequest) {
     success: true,
     api: {
       name: 'BTCFi API',
-      version: '3.0.0',
+      version: '5.0.0',
       tagline: 'Bitcoin data for agents. No tokens. Just ship.',
       description: 'Bitcoin data and analysis for agents and developers',
       docs: '/api/docs',

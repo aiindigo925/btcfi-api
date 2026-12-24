@@ -26,4 +26,6 @@ TASK-*.md
 
 # Build artifacts
 tsconfig.tsbuildinfo
+mcp/dist/
+sdk/dist/
 __pycache__/

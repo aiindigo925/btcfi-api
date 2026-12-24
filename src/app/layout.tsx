@@ -38,8 +38,7 @@ const structuredData = [
       'MCP server (25 tools)',
       'Multi-chain (Bitcoin, Ethereum, Solana)',
     ],
-    softwareVersion: '3.0.0',
-    screenshot: 'https://btcfi.aiindigo.com/safe',
+    softwareVersion: '5.0.0',
     keywords: 'Bitcoin API, BTCFi, Bitcoin intelligence, whale alerts, MCP, AI agents',
   },
   // WebSite + SearchAction — enables Google sitelinks search box
@@ -58,10 +57,10 @@ const structuredData = [
       '@type': 'SearchAction',
       target: {
         '@type': 'EntryPoint',
-        urlTemplate: 'https://btcfi.aiindigo.com/api/v1/address/{search_term_string}',
+        urlTemplate: 'https://btcfi.aiindigo.com/safe?addr={search_term_string}',
       },
       'query-input': 'required name=search_term_string',
-      description: 'Search Bitcoin addresses, transactions, and blocks',
+      description: 'See what 8 plain rules find in the last transactions of a Bitcoin address',
     },
   },
   // Organization — knowledge graph

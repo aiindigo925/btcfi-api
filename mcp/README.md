@@ -6,17 +6,59 @@ Bitcoin data for AI agents: fees, blocks, addresses, transactions, simple reads 
 
 Address: `https://btcfi.aiindigo.com/api/mcp` (Streamable HTTP)
 
+**Claude Code**, one line in the terminal:
+
+```bash
+claude mcp add --transport http btcfi https://btcfi.aiindigo.com/api/mcp --header "X-API-Key: btcfi_your_key"
+```
+
+**Claude Code for a project** (`.mcp.json`), and most other programs with an `mcpServers` list:
+
 ```json
 {
   "mcpServers": {
     "btcfi": {
       "type": "http",
       "url": "https://btcfi.aiindigo.com/api/mcp",
-      "headers": { "X-API-Key": "your BTCFi API key" }
+      "headers": { "X-API-Key": "btcfi_your_key" }
     }
   }
 }
 ```
+
+**Cursor** (`~/.cursor/mcp.json`, or `.cursor/mcp.json` in a project):
+
+```json
+{
+  "mcpServers": {
+    "btcfi": {
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "headers": { "X-API-Key": "btcfi_your_key" }
+    }
+  }
+}
+```
+
+**VS Code** (`.vscode/mcp.json`; it asks for the key once):
+
+```json
+{
+  "inputs": [
+    { "type": "promptString", "id": "btcfi-key", "description": "BTCFi API key", "password": true }
+  ],
+  "servers": {
+    "btcfi": {
+      "type": "http",
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "headers": { "X-API-Key": "${input:btcfi-key}" }
+    }
+  }
+}
+```
+
+**Claude on the web and in the desktop app:** Customize, Connectors, Add custom connector, with the address above. Without a key the two free tools work. For the others the key goes into "Request headers" as `x-api-key`; at Anthropic this is a beta that not every account has yet.
+
+Your key is a secret: do not put it into a file that you publish.
 
 - Two tools are free and need no key: `btcfi_health` and `btcfi_api_index`. Limit per visitor: 10 calls a minute and 200 a day.
 - All other tools need a BTCFi API key, in the header `X-API-Key` or as `Authorization: Bearer`. The daily limit of the plan of that key counts.

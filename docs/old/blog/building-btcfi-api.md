@@ -1,3 +1,5 @@
+> **Old, not true any more, see [API.md](../../API.md).**
+
 ---
 title: "Building a Bitcoin Intelligence API: Architecture, Data, and the Agent-Native Future"
 description: "A technical deep-dive into building 45 Bitcoin intelligence endpoints with x402 micropayments, multi-chain support, ZK proofs, and MCP integration."

@@ -14,17 +14,12 @@ No signup needed.
 
 Two tools are free, the others need a BTCFi API key (ask at https://aiindigo.com/contact):
 
-```json
-{
-  "mcpServers": {
-    "btcfi": {
-      "type": "http",
-      "url": "https://btcfi.aiindigo.com/api/mcp",
-      "headers": { "X-API-Key": "your BTCFi API key" }
-    }
-  }
-}
+```bash
+# Claude Code
+claude mcp add --transport http btcfi https://btcfi.aiindigo.com/api/mcp --header "X-API-Key: btcfi_your_key"
 ```
+
+Cursor, VS Code, Claude on the web and others: [mcp/README.md](mcp/README.md).
 
 With a key, ask Claude: *"What are current Bitcoin fees?"*
 

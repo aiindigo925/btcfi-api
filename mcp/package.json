@@ -22,7 +22,7 @@
   },
   "keywords": [
     "mcp", "model-context-protocol", "bitcoin", "btcfi",
-    "ai-agents", "claude", "openai", "solv-protocol"
+    "ai-agents", "claude"
   ],
   "author": "AI Indigo <ai@aiindigo.com>",
   "license": "MIT",

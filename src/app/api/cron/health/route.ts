@@ -10,6 +10,7 @@ import { isCron } from '@/lib/require-key';
 import { NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
+export const maxDuration = 60; // seconds; an answer can wait for several outside sources
 
 async function check(timeoutMs: number, ask: () => Promise<Response>): Promise<{ ok: boolean; latencyMs: number; error?: string }> {
   const start = Date.now();

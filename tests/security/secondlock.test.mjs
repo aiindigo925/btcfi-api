@@ -73,7 +73,7 @@ test('paid but no answer: the note opens the same address once; unclear payments
   const USDC = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913', USED = '0x98de503528ee59b575ef0c0a2576a82497bfc029a5685b209e9ec333479b10a5', MOVED = '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef';
   let logs = []; let up = true; const port = await freePort();
   const chain = http.createServer(async (req, res) => { let b = ''; for await (const c of req) b += c; const q = JSON.parse(b); if (!up) { res.writeHead(500); return res.end(); }
-    const result = q.method === 'eth_blockNumber' ? '0x989680' : q.method === 'eth_getLogs' ? logs.filter((l) => l.topics[0] === USED && l.topics[2] === q.params[0].topics[2]).slice(0, 1).map(() => ({ transactionHash: '0xabc' })) : { status: '0x1', logs };
+    const result = q.method === 'eth_chainId' ? '0x2105' : q.method === 'eth_blockNumber' ? '0x989680' : q.method === 'eth_getLogs' ? logs.filter((l) => l.topics[0] === USED && l.topics[2] === q.params[0].topics[2]).slice(0, 1).map(() => ({ transactionHash: '0xabc' })) : { status: '0x1', logs };
     res.end(JSON.stringify({ jsonrpc: '2.0', id: 1, result })); });
   await new Promise((r) => chain.listen(port, '127.0.0.1', r));
   const a = await startApp({ X402_ENABLED: 'true', BASE_RPC_URL: `http://127.0.0.1:${port}` });

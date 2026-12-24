@@ -42,12 +42,33 @@ function canned(u) {
 // the app must never call itself over the network, neither on its own port nor by its public name
 const ownPort = process.env.TEST_OWN_PORT;
 const isSelf = (host, port) => /(^|\.)btcfi\.aiindigo\.com$/.test(host) || (local(host) && !!ownPort && String(port) === ownPort);
+/** public Ethereum addresses with TEST_RPC: { host: 'ok' | 'refuse' | 'html' | 'chain' | 'limit' | 'empty' | 'unknown' | 'hang' | 'invalid' | 'nonumber' | 'late' }; a missing one refuses */
+const RPC = process.env.TEST_RPC && JSON.parse(process.env.TEST_RPC);
+const EVM = { eth_chainId: '0x1', eth_blockNumber: '0x64', eth_gasPrice: '0x3b9aca00', eth_maxPriorityFeePerGas: '0x5f5e100', eth_getBlockByNumber: { number: '0x64', timestamp: '0x65000000', baseFeePerGas: '0x37e11d60' }, eth_getBalance: '0xde0b6b3a7640000', eth_getTransactionCount: '0x7', eth_getCode: '0x',
+  eth_getTransactionByHash: { hash: `0x${'a'.repeat(64)}`, from: `0x${'1'.repeat(40)}`, to: `0x${'2'.repeat(40)}`, value: '0xde0b6b3a7640000', gas: '0x5208', gasPrice: '0x3b9aca00', nonce: '0x1', blockNumber: '0x64' }, eth_getTransactionReceipt: { status: '0x1', gasUsed: '0x5208', effectiveGasPrice: '0x3b9aca00' } };
+async function rpc(u, init) {
+  const q = JSON.parse(init.body), mode = RPC[u.hostname], say = (o, s = 200) => new Response(JSON.stringify({ jsonrpc: '2.0', id: q.id, ...o }), { status: s, headers: { 'content-type': 'application/json' } });
+  if (Array.isArray(q)) return say({ error: { message: 'no batches' } }, 400);
+  if (mode === 'hang') return new Promise((_, no) => init.signal?.addEventListener('abort', () => no(init.signal.reason)));
+  if (mode === 'html') return new Response('<html>525</html>', { status: 200, headers: { 'content-type': 'text/html' } });
+  if (mode === 'limit') return say({ error: { code: -32005, message: 'limit' } });
+  if (mode === 'invalid') return say({ error: { code: -32600, message: 'Invalid request FOREIGNTEXT' } });
+  if (!mode || mode === 'refuse') return new Response('', { status: 525 });
+  if (q.method === 'eth_chainId') return say({ result: mode === 'chain' ? '0x89' : u.hostname.includes('eth') ? '0x1' : 'x' });
+  if (mode === 'late') { if (q.method === 'eth_chainId') { await new Promise((ok) => setTimeout(ok, 3500)); return say({ result: '0x1' }); } return new Promise((_, no) => init.signal?.addEventListener('abort', () => no(init.signal.reason))); }
+  if (mode === 'nonumber' && q.method === 'eth_blockNumber') return say({ result: 'soon' });
+  if (mode === 'empty') return say({ result: null });
+  if (mode === 'unknown' && q.method === 'eth_getTransactionByHash') return say({ result: null });
+  return say({ result: EVM[q.method] ?? null });
+}
 globalThis.fetch = async (input, init) => {
   const u = new URL(typeof input === 'string' ? input : input.url ?? String(input));
   if (isSelf(u.hostname, u.port)) { await note({ self: u.href }); throw new TypeError('no call to ourselves in the test'); }
   if (local(u.hostname)) return real(input, init);
   await note({ url: u.href, method: init?.method ?? 'GET', headers: Object.fromEntries(new Headers(init?.headers)), body: typeof init?.body === 'string' ? init.body : null });
+  if (RPC && init?.method === 'POST' && String(init.body).includes('"jsonrpc"')) return rpc(u, init);
   if (u.hostname.startsWith('redirect.')) return new Response(null, { status: 302, headers: { location: 'https://169.254.169.254/' } });
+  if (RPC?.[u.hostname] === 'hang') return new Promise((_, no) => init?.signal?.addEventListener('abort', () => no(init.signal.reason)));
   const b = canned(u);
   if (b === null) return new Response('away', { status: 503 });
   return new Response(typeof b === 'string' ? b : JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } });

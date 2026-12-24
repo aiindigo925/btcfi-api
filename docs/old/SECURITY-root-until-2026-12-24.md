@@ -1,3 +1,5 @@
+> **Old, not true any more, see [SECURITY.md](../SECURITY.md).**
+
 # Security Policy — BTCFi API
 
 ## Responsible Disclosure

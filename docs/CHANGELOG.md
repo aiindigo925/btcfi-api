@@ -4,7 +4,7 @@ Older entries describe their version as it was then. Much of what they name is c
 
 ## v5.0.0 (2026-12-24)
 
-The version field in the answers of the API and in `package.json` still says 3.0.0. The numbers here count the releases of the whole project.
+From this version on the changelog, `package.json`, `/api/health`, `/api/v1` and `openapi.json` name the same number. In the first hours after the release some of them still said 3.0.0. The MCP server (3.1.0) and the older npm packages count for themselves.
 
 **Only real data, access by API key, and a second lock on every route that needs a key. Several answers have changed: please read the first part if you use the API.**
 
@@ -64,6 +64,12 @@ The version field in the answers of the API and in `package.json` still says 3.0
 
 **Fixed after the release:** tools of the MCP server that need a key answered with an error, also with a valid key. They work now.
 
+**Ethereum:** the former source stopped answering, so `eth/gas`, `eth/address` and `eth/tx` gave errors. Three public sources are asked now, one after the other. If none answers you get 503, never a zero. `confirmations` counts the block of the transaction as the first. `/api/health` names the source that answered. One question takes 15 seconds at most.
+
+**Prices:** the API names no prices for plans any more. `tierInfo.monthlyPrice` in `/api/v1/api-keys/me` stays and is `null` now, before it was a number. The dashboard shows no prices and no costs.
+
+**Repository:** the built files of the older packages (`mcp/dist`, `sdk/dist`) are out. `npm ci` and then `npm run build` in `mcp` or `sdk` makes them.
+
 ### Security
 
 - Every route that needs a key has a second lock and no longer relies on the middleware alone.
@@ -82,6 +88,7 @@ The version field in the answers of the API and in `package.json` still says 3.0
 
 ### Docs
 
+- All public texts were checked against the code, with instructions for the MCP server in Claude, Cursor and VS Code: [mcp/README.md](../mcp/README.md).
 - New: [API.md](API.md), [ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md), [ROADMAP.md](ROADMAP.md). The earlier texts are in [old](old).
 
 ---
@@ -111,7 +118,6 @@ The version field in the answers of the API and in `package.json` still says 3.0
 
 ### NPM Supply Chain Policy
 - Added `NPM-SUPPLY-CHAIN-POLICY.md` — 7-day cooling period for all npm installs
-- npq (npm package quality) guard active: `npm` aliased to `npq-hero`
 - Lockfile validation: `package-lock=true`, `save-exact=true`
 
 ---

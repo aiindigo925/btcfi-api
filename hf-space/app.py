@@ -1,6 +1,6 @@
 """
 BTCFi API Explorer — Hugging Face Spaces Demo
-Bitcoin Intelligence API at btcfi.aiindigo.com
+Bitcoin data API at btcfi.aiindigo.com
 Built by AI Indigo: https://aiindigo.com
 """
 
@@ -87,7 +87,7 @@ with gr.Blocks(
 
         *For everything else ask for an API key at https://aiindigo.com/contact*
 
-        [Docs](https://btcfi.aiindigo.com) · [GitHub](https://github.com/aiindigo925/btcfi-api) · [OpenAPI Spec](https://btcfi.aiindigo.com/openapi.json) · [MCP Server](https://btcfi.aiindigo.com/docs#mcp-server)
+        [Docs](https://btcfi.aiindigo.com/docs) · [GitHub](https://github.com/aiindigo925/btcfi-api) · [OpenAPI Spec](https://btcfi.aiindigo.com/openapi.json) · [MCP Server](https://btcfi.aiindigo.com/docs#mcp-server)
         """
     )
 

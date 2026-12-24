@@ -1,3 +1,5 @@
+> **Old, not true any more, see [ARCHITECTURE.md](../ARCHITECTURE.md).**
+
 # BTCFi API — Architecture
 
 ## Overview

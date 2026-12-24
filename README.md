@@ -34,7 +34,13 @@ The answer (numbers only as an example, shortened):
 
 ## Quick Start
 
-**AI Agents (MCP), hosted, nothing to install:** `https://btcfi.aiindigo.com/api/mcp` (Streamable HTTP). Two tools are free, the others need a BTCFi API key in the header `X-API-Key`. See [mcp/README.md](mcp/README.md).
+**AI Agents (MCP), hosted, nothing to install:** `https://btcfi.aiindigo.com/api/mcp` (Streamable HTTP). Two tools are free, the others need a BTCFi API key in the header `X-API-Key`. In Claude Code:
+
+```bash
+claude mcp add --transport http btcfi https://btcfi.aiindigo.com/api/mcp --header "X-API-Key: btcfi_your_key"
+```
+
+Cursor, VS Code, Claude on the web and others: [mcp/README.md](mcp/README.md).
 
 **From code** (plain HTTP, no package needed):
 ```js
@@ -193,8 +199,8 @@ Run the API locally for development or private deployment:
 ```bash
 git clone https://github.com/aiindigo925/btcfi-api.git
 cd btcfi-api
-npm install
-cp .env.example .env    # Configure environment variables
+npm ci
+cp .env.example .env.local   # then fill in your values
 npm run dev              # Start on port 3001
 ```
 
@@ -203,6 +209,8 @@ Required environment variables:
 - `UPSTASH_REDIS_REST_TOKEN` — Redis auth token
 - `INTERNAL_API_KEY` — for the bot; also signs the pass between middleware and routes
 - `ADMIN_API_KEY` — to give out API keys
+
+Not required: `ETH_RPC_URL` — your own Ethereum server, asked before the public ones
 
 ## Documentation
 
@@ -223,8 +231,9 @@ Required environment variables:
 | npm `@aiindigo/btcfi`, `@aiindigo/btcfi-mcp` | Older packages, out of date. Use plain HTTP or the hosted MCP server |
 | [btcfi.aiindigo.com/api/mcp](mcp/README.md) | Hosted MCP server, 25 tools. The npm package `@aiindigo/btcfi-mcp` is an older local version |
 | [MCP Registry](https://registry.modelcontextprotocol.io) | `io.github.aiindigo925/btcfi` |
-| [Glama](https://glama.ai/mcp/servers) | Indexed — searchable MCP directory |
+| [Glama](https://glama.ai/mcp/servers) | MCP directory |
 | [@BTC_Fi_Bot](https://t.me/BTC_Fi_Bot) | Telegram bot |
+| [chrome-extension](chrome-extension/README.md) | Browser extension, not in a store |
 
 ## Contributing
 

@@ -11,52 +11,36 @@ import { FACILITATORS } from '@/lib/x402';
 
 
 export async function GET(request: NextRequest) {
-  const checks: Record<string, { status: string; latencyMs?: number; detail?: string }> = {};
+  // side by side: one slow service does not add its time to the others
+  const mempool = async () => {
+    try {
+      const start = Date.now();
+      const res = await fetch('https://mempool.space/api/blocks/tip/height', { signal: AbortSignal.timeout(10000) });
+      return { status: res.ok ? 'ok' : 'degraded', latencyMs: Date.now() - start };
+    } catch {
+      return { status: 'down' };
+    }
+  };
+  const payment = async () => { // only while payments are on
+    if (!paymentsOn()) return null;
+    const start = Date.now(), { url, provider } = FACILITATORS.base;
+    const res = await fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(10000) }).catch(() => null);
+    return { status: res ? 'reachable' : 'unreachable', latencyMs: Date.now() - start, detail: provider };
+  };
+  const [pool, rpc, paid] = await Promise.all([mempool(), checkRpcHealth().catch(() => null), payment()]);
 
-  // 1. mempool.space
-  try {
-    const start = Date.now();
-    const res = await fetch('https://mempool.space/api/blocks/tip/height', { signal: AbortSignal.timeout(10000) });
-    checks.mempool = {
-      status: res.ok ? 'ok' : 'degraded',
-      latencyMs: Date.now() - start,
-    };
-  } catch {
-    checks.mempool = { status: 'down' };
-  }
-
-  // 2. RPC health (Solana + EVM chains)
-  try {
-    const rpcHealth = await checkRpcHealth();
-    checks.solana_rpc = {
-      status: rpcHealth.solana.status,
-      latencyMs: rpcHealth.solana.latencyMs,
-      detail: 'Solana public RPC',
-    };
-    for (const [chain, health] of Object.entries(rpcHealth.evm)) {
+  const checks: Record<string, { status: string; latencyMs?: number; detail?: string }> = { mempool: pool };
+  if (rpc) {
+    checks.solana_rpc = { status: rpc.solana.status, latencyMs: rpc.solana.latencyMs, detail: 'Solana public RPC' };
+    for (const [chain, health] of Object.entries(rpc.evm)) {
       checks[`evm_${chain}`] = {
         status: health.status,
         latencyMs: health.latencyMs,
+        ...(health.host ? { detail: health.host } : {}), // the source that answered, only its host name
       };
     }
-  } catch {
-    checks.rpc = { status: 'error', detail: 'RPC health check failed' };
-  }
-
-  // 3. The payment service, only while payments are on
-  for (const [network, config] of paymentsOn() ? [['base', FACILITATORS.base] as const] : []) {
-    try {
-      const start = Date.now();
-      const res = await fetch(config.url, { method: 'HEAD', signal: AbortSignal.timeout(10000) }).catch(() => null);
-      checks[`facilitator_${network}`] = {
-        status: res ? 'reachable' : 'unreachable',
-        latencyMs: Date.now() - start,
-        detail: config.provider,
-      };
-    } catch {
-      checks[`facilitator_${network}`] = { status: 'unreachable' };
-    }
-  }
+  } else checks.rpc = { status: 'error', detail: 'RPC health check failed' };
+  if (paid) checks.facilitator_base = paid;
 
   // Overall status
   const allOk = Object.values(checks).every(c => c.status === 'ok' || c.status === 'reachable');
@@ -65,7 +49,7 @@ export async function GET(request: NextRequest) {
 
   return NextResponse.json({
     status: overallStatus,
-    version: '3.0.0',
+    version: '5.0.0',
     checks,
     ...(paymentsOn() ? { x402: { enabled: true, networks: ['base'] } } : {}),
     timestamp: new Date().toISOString(),

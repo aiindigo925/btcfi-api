@@ -2,6 +2,9 @@
 // @aiindigo/btcfi — Main SDK Entry Point
 // ============================================================
 //
+// NOT UP TO DATE (2026-12-24): types and some functions do not fit the API, the parts for payments, zk, risk and entity are closed on the
+// server. Use plain HTTP, see ../README.md.
+//
 // Usage:
 //   import { BTCFi } from '@aiindigo/btcfi';
 //   const client = new BTCFi({ apiKey: 'btcfi_xxx' });

@@ -1,4 +1,4 @@
-# BTCFi API — SEO Robots Policy
+# BTCFi API
 # https://btcfi.aiindigo.com
 
 User-agent: *
@@ -17,26 +17,23 @@ User-agent: Googlebot
 Allow: /
 Disallow: /api/
 
-# GPTBot — block AI training crawlers from API endpoints
+# Crawlers of AI companies: the pages, not the API
 User-agent: GPTBot
 Allow: /
 Disallow: /api/
 
-# ChatGPT-User — block
 User-agent: ChatGPT-User
 Allow: /
 Disallow: /api/
 
-# CCBot — block Common Crawl
 User-agent: CCBot
 Allow: /
 Disallow: /api/
 
-# Anthropic — block
 User-agent: anthropic-ai
 Allow: /
 Disallow: /api/
 
-# Bytespider — block TikTok/ByteDance
+# Not at all
 User-agent: Bytespider
 Disallow: /

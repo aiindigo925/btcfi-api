@@ -7,8 +7,8 @@ async function get() {
   try {
     const data = await getEthGas();
     return NextResponse.json({ success: true, data, meta: { endpoint: 'eth-gas', pricing: priced('$0.01/call') } });
-  } catch (err) {
-    return NextResponse.json({ success: false, error: 'Failed to fetch ETH gas data' }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: 'No Ethereum source answered. Try again in a moment.' }, { status: 503 });
   }
 }
 

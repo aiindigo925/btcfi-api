@@ -34,7 +34,7 @@ export default function DocsPage() {
       {/* Quick nav */}
       <div style={css.nav}>
         <div style={{ color: '#666', fontSize: '11px', marginBottom: '8px', textTransform: 'uppercase' }}>Contents</div>
-        {['Quick Start', 'Authentication', 'API Keys', 'Core Endpoints', 'Batch Queries', 'Intelligence', 'Address Links', 'Lightning', 'Portfolio', 'Smart Alerts', 'Streams', 'From Code', 'MCP Server', 'Rate Limits', 'Error Codes'].map(s => (
+        {['Quick Start', 'Authentication', 'API Keys', 'Core Endpoints', 'Batch Queries', 'Intelligence', 'Address Links', 'Lightning', 'Portfolio', 'Smart Alerts', 'Streams', 'Other Addresses', 'From Code', 'MCP Server', 'Rate Limits', 'Error Codes'].map(s => (
           <a key={s} href={`#${s.toLowerCase().replace(/ /g, '-')}`} style={css.navLink}>{s}</a>
         ))}
       </div>
@@ -80,7 +80,7 @@ curl -H "X-API-Key: btcfi_your_key" \\
       <table style={css.table}>
         <thead><tr><th style={css.th}>Tier</th><th style={css.th}>Rate Limit</th><th style={css.th}>How</th></tr></thead>
         <tbody>
-          <tr><td style={css.td}>Free</td><td style={css.td}>fees, mempool, network, whales: 180 an hour each. Fee queue: 60. One address: 30. Counts and patterns of an address: 20</td><td style={css.td}>No headers needed</td></tr>
+          <tr><td style={css.td}>Free</td><td style={css.td}>fees, mempool, network, whales: 180 an hour each. Fee queue: 60. One address: 30. Counts of an address, and /api/v1/safe: 20</td><td style={css.td}>No headers needed</td></tr>
           <tr><td style={css.td}>API Key</td><td style={css.td}>100 a day or more, 100 a minute</td><td style={css.td}>X-API-Key header (tier-based)</td></tr>
         </tbody>
       </table>
@@ -291,6 +291,27 @@ curl -N -H "X-API-Key: btcfi_your_key" https://btcfi.aiindigo.com/api/v1/stream
 # Large transactions, from 50 BTC
 curl -N -H "X-API-Key: btcfi_your_key" "https://btcfi.aiindigo.com/api/v1/stream/whales?min=50"`}</div>
 
+      {/* Other addresses */}
+      <h2 style={css.h2} id="other-addresses">Other Addresses</h2>
+      <table style={css.table}>
+        <thead><tr><th style={css.th}>Endpoint</th><th style={css.th}>Access</th><th style={css.th}>Description</th></tr></thead>
+        <tbody>
+          {[
+            ['GET /api/v1/safe?addr=', 'free, limited', 'What 8 plain rules see in the last transactions of an address'],
+            ['GET /api/v1/price', 'API key', 'Bitcoin price in USD and EUR, more currencies with source=coingecko'],
+            ['GET /api/v1/eth/gas', 'API key', 'Ethereum: gas price, base fee, priority fee'],
+            ['GET /api/v1/eth/address/{addr}', 'API key', 'Ethereum: balance, number of sent transactions'],
+            ['GET /api/v1/eth/tx/{hash}', 'API key', 'Ethereum: one transaction'],
+            ['GET /api/v1/sol/fees', 'API key', 'Solana: priority fees of recent slots'],
+            ['GET /api/v1/sol/address/{addr}', 'API key', 'Solana: balance, token accounts'],
+            ['GET /api/v1/api-keys/me', 'API key', 'Your key: limit and use'],
+          ].map(([ep, access, desc]) => (
+            <tr key={ep as string}><td style={css.tdCode}>{ep}</td><td style={css.td}>{access}</td><td style={css.td}>{desc}</td></tr>
+          ))}
+        </tbody>
+      </table>
+      <p style={css.p}>The full list with every method and limit: <a href="https://github.com/aiindigo925/btcfi-api/blob/main/docs/API.md" style={css.link}>docs/API.md</a>.</p>
+
       {/* Code */}
       <h2 style={css.h2} id="from-code">From Code</h2>
       <p style={css.p}>Plain HTTP and JSON, no package needed. The npm package @aiindigo/btcfi 3.0.0 is out of date.</p>
@@ -303,22 +324,51 @@ const info = await get('/api/v1/address/1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'); //
       {/* MCP */}
       <h2 style={css.h2} id="mcp-server">MCP Server</h2>
       <p style={css.p}>Hosted MCP server with 25 tools, nothing to install. btcfi_health and btcfi_api_index are free, the others need a BTCFi API key.</p>
+      <p style={css.p}><strong>Claude Code</strong>, one line in the terminal:</p>
+      <div style={css.code}>{`claude mcp add --transport http btcfi https://btcfi.aiindigo.com/api/mcp \\
+  --header "X-API-Key: btcfi_your_key"`}</div>
+      <p style={css.p}><strong>Claude Code for a project</strong> (.mcp.json), and most other programs with an mcpServers list:</p>
       <div style={css.code}>{`{
   "mcpServers": {
     "btcfi": {
       "type": "http",
       "url": "https://btcfi.aiindigo.com/api/mcp",
-      "headers": { "X-API-Key": "your BTCFi API key" }
+      "headers": { "X-API-Key": "btcfi_your_key" }
     }
   }
 }`}</div>
+      <p style={css.p}><strong>Cursor</strong> (~/.cursor/mcp.json, or .cursor/mcp.json in a project):</p>
+      <div style={css.code}>{`{
+  "mcpServers": {
+    "btcfi": {
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "headers": { "X-API-Key": "btcfi_your_key" }
+    }
+  }
+}`}</div>
+      <p style={css.p}><strong>VS Code</strong> (.vscode/mcp.json, it asks for the key once):</p>
+      <div style={css.code}>{`{
+  "inputs": [
+    { "type": "promptString", "id": "btcfi-key", "description": "BTCFi API key", "password": true }
+  ],
+  "servers": {
+    "btcfi": {
+      "type": "http",
+      "url": "https://btcfi.aiindigo.com/api/mcp",
+      "headers": { "X-API-Key": "\${input:btcfi-key}" }
+    }
+  }
+}`}</div>
+      <p style={css.p}><strong>Claude on the web and in the desktop app:</strong> Customize, Connectors, Add custom connector, with the address above. Without a key the two free tools work. For the others the key goes into &quot;Request headers&quot; as x-api-key; at Anthropic this is a beta that not every account has yet.</p>
+      <p style={css.p}>Your key is a secret: do not put it into a file that you publish.</p>
 
       {/* Rate Limits */}
       <h2 style={css.h2} id="rate-limits">Rate Limits</h2>
       <table style={css.table}>
         <thead><tr><th style={css.th}>Tier</th><th style={css.th}>Limit</th><th style={css.th}>Headers</th></tr></thead>
         <tbody>
-          <tr><td style={css.td}>Free</td><td style={css.td}>100/min</td><td style={css.td}>None</td></tr>
+          <tr><td style={css.td}>Without a key</td><td style={css.td}>100 a minute for each visitor, and the hourly limits above</td><td style={css.td}>X-RateLimit-Limit, -Remaining, -Reset</td></tr>
+          <tr><td style={css.td}>With a key</td><td style={css.td}>100 a minute for each key, and its daily limit</td><td style={css.td}>X-API-Key-Tier, -Remaining, -Daily-Limit</td></tr>
         </tbody>
       </table>
 
@@ -333,8 +383,8 @@ const info = await get('/api/v1/address/1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'); //
           <tr><td style={css.td}>404</td><td style={css.td}>Not found — address/tx/block doesn&apos;t exist</td></tr>
           <tr><td style={css.td}>410</td><td style={css.td}>Not offered</td></tr>
           <tr><td style={css.td}>429</td><td style={css.td}>Too many calls. Retry-After says how long to wait</td></tr>
-          <tr><td style={css.td}>500</td><td style={css.td}>Server error — upstream API failure</td></tr>
-          <tr><td style={css.td}>503</td><td style={css.td}>Service degraded — try again shortly</td></tr>
+          <tr><td style={css.td}>500</td><td style={css.td}>Server error, or the source did not answer</td></tr>
+          <tr><td style={css.td}>503</td><td style={css.td}>The source did not answer. It says nothing about the thing you asked for</td></tr>
         </tbody>
       </table>
 
@@ -347,7 +397,7 @@ const info = await get('/api/v1/address/1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa'); //
           <a href="#mcp-server" style={css.link}>MCP</a>
         </div>
         <p style={{ color: '#444', fontSize: '12px', marginTop: '16px' }}>
-          Built by <a href="https://aiindigo.com" style={css.link}>AI Indigo</a> · v3.0.0
+          Built by <a href="https://aiindigo.com" style={css.link}>AI Indigo</a> · v5.0.0
         </p>
       </div>
     </div>

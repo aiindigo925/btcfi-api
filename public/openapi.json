@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BTCFi API",
-    "version": "3.0.0",
+    "version": "5.0.0",
     "description": "Bitcoin data and analysis. A few reads are free, everything else needs a BTCFi API key: ask at https://aiindigo.com/contact",
     "contact": {
       "name": "AI Indigo",

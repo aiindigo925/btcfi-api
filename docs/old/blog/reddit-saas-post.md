@@ -1,3 +1,5 @@
+> **Old, not true any more, see [API.md](../../API.md).**
+
 ---
 title: "Reddit Post for r/SaaS"
 type: "reddit-post"

@@ -91,7 +91,7 @@ export default async function Home() {
     { path: 'GET /api/v1/eth/gas', desc: 'ETH gas prices in gwei', access: 'API key' },
     { path: 'GET /api/v1/eth/address/{addr}', desc: 'ETH balance', access: 'API key' },
     { path: 'GET /api/v1/eth/tx/{hash}', desc: 'ETH transaction details + gas', access: 'API key' },
-    { path: 'GET /api/v1/sol/fees', desc: 'SOL priority fees + TPS', access: 'API key' },
+    { path: 'GET /api/v1/sol/fees', desc: 'SOL priority fees and transactions a second', access: 'API key' },
     { path: 'GET /api/v1/sol/address/{addr}', desc: 'SOL balance + token accounts', access: 'API key' },
   ];
 
@@ -177,7 +177,7 @@ export default async function Home() {
             <div style={{ fontSize: '24px', marginBottom: '8px' }}>🧩</div>
             <div style={{ color: '#fff', fontSize: '15px', fontWeight: 600, marginBottom: '4px' }}>Chrome Extension</div>
             <p style={css.desc}>BTC price badge, fees, address look, large transactions</p>
-            <span style={{ color: '#666', fontSize: '12px', display: 'inline-block', marginTop: '8px' }}>Coming to Chrome Web Store</span>
+            <span style={{ color: '#666', fontSize: '12px', display: 'inline-block', marginTop: '8px' }}>Source code in our repository, not in a store</span>
           </div>
         </div>
       </div>
@@ -226,8 +226,8 @@ export default async function Home() {
       {/* ═══ 6. NEWSLETTER SIGNUP ═══ */}
       <div style={css.section}>
         <div style={{ background: '#0a0f1f', border: '1px solid #1a2a4a', borderRadius: '12px', padding: '28px', textAlign: 'center' as const }}>
-          <h2 style={{ fontSize: '18px', color: '#fff', margin: '0 0 4px 0' }}>Never Miss a Whale Move</h2>
-          <p style={{ color: '#888', fontSize: '14px', margin: '0 0 16px 0' }}>Weekly Bitcoin intelligence — large transactions, fee trends</p>
+          <h2 style={{ fontSize: '18px', color: '#fff', margin: '0 0 4px 0' }}>Newsletter</h2>
+          <p style={{ color: '#888', fontSize: '14px', margin: '0 0 16px 0' }}>Large Bitcoin transactions and fees, by email</p>
           <form action="https://magic.beehiiv.com/v1/bc0d7f7c-aae5-4ca8-9774-d186d626070b" method="GET" style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const, justifyContent: 'center', maxWidth: '100%' }}>
             <input type="email" name="email" placeholder="your@email.com" required style={{ background: '#111', border: '1px solid #222', color: '#fff', borderRadius: '6px', padding: '10px 16px', fontSize: '14px', fontFamily: 'inherit', outline: 'none', width: '240px', maxWidth: '100%', minWidth: '0' }} />
             <button type="submit" style={{ background: '#f7931a', color: '#000', border: 'none', borderRadius: '6px', padding: '10px 20px', fontSize: '14px', fontWeight: 600, cursor: 'pointer', fontFamily: 'inherit' }}>Subscribe</button>
@@ -267,7 +267,7 @@ curl -H "X-API-Key: btcfi_your_key" \\
       {/* ═══ 10. SECURITY ═══ */}
       <div style={css.section}>
         <h2 style={css.sectionTitle}>Security</h2>
-        <div style={css.code}>{`API keys with a daily limit, only their hash is stored
+        <div style={css.code}>{`API keys with a daily limit, new ones stored only as a hash
 Limits for every visitor
 Webhooks only to outside addresses, over https`}</div>
       </div>
@@ -275,7 +275,8 @@ Webhooks only to outside addresses, over https`}</div>
       {/* ═══ 11. MCP INTEGRATION ═══ */}
       <div style={css.section}>
         <h2 style={css.sectionTitle}>MCP Integration <span style={{ ...css.badge, background: '#001a0a', color: '#4ade80' }}>25 tools</span></h2>
-        <div style={css.code}>{`# Hosted, nothing to install. btcfi_health and btcfi_api_index are free,
+        <div style={css.code}>{`# Hosted, nothing to install. Claude Code, Cursor, VS Code: /docs#mcp-server
+# btcfi_health and btcfi_api_index are free,
 # the other tools need a BTCFi API key: https://aiindigo.com/contact
 {
   "mcpServers": {

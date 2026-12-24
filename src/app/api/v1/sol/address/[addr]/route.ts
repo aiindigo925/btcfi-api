@@ -9,8 +9,10 @@ async function get(_req: NextRequest, { params }: { params: Promise<{ addr: stri
     const data = await getSolAddress(addr);
     return NextResponse.json({ success: true, data, meta: { endpoint: 'sol-address', pricing: priced('$0.01/call') } });
   } catch (err) {
-    const msg = err instanceof Error && err.message.startsWith('Invalid') ? err.message : 'Failed to fetch SOL address'; // no inner texts: they can hold the address of our RPC
-    const status = msg.includes('Invalid') ? 400 : 500;
+    const bad = err instanceof Error && err.message === 'Invalid Solana address'; // our own text, word for word
+    if (!bad) console.error('[sol/address]', err);
+    const msg = bad ? 'Invalid Solana address' : 'Failed to fetch SOL address'; // no inner texts: they can hold the address of our RPC
+    const status = bad ? 400 : 500;
     return NextResponse.json({ success: false, error: msg }, { status });
   }
 }

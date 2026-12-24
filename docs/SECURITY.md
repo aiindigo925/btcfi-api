@@ -6,7 +6,7 @@ Write to **security@aiindigo.com**. Please do not open a public issue and do not
 
 ## Which version
 
-Only the newest version of `main` gets fixes. **If you run your own copy, use 5.0.0 (2026-12-24) or later:** older versions have known weaknesses in access checks, limits and webhook addresses. This is the number in the [changelog](CHANGELOG.md); the API and `package.json` still say 3.0.0.
+Only the newest version of `main` gets fixes. **If you run your own copy, use 5.0.0 or later:** older versions have known weaknesses in access checks, limits and webhook addresses.
 
 ## How it is protected
 

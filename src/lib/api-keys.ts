@@ -55,7 +55,6 @@ export interface ApiKeyUsageStats {
 export interface TierConfig {
   label: string;
   dailyLimit: number;
-  monthlyPrice: number;
 }
 
 // ============ TIER CONFIGURATION ============
@@ -64,17 +63,14 @@ export const TIER_CONFIGS: Record<ApiKeyTier, TierConfig> = {
   free: {
     label: 'Free',
     dailyLimit: 100,
-    monthlyPrice: 0,
   },
   pro: {
     label: 'Pro',
     dailyLimit: 1000,
-    monthlyPrice: 29,
   },
   enterprise: {
     label: 'Enterprise',
     dailyLimit: Infinity,
-    monthlyPrice: 299,
   },
 };
 

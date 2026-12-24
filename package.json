@@ -1,13 +1,12 @@
 {
   "name": "btcfi-api",
-  "version": "3.0.0",
+  "version": "5.0.0",
   "description": "Bitcoin data and analysis for people, developers and AI agents",
   "private": true,
   "scripts": {
     "dev": "next dev -p 3001",
     "build": "next build",
     "start": "next start -p 3001",
-    "lint": "eslint",
     "lint:lockfile": "lockfile-lint --path package-lock.json --type npm --allowed-hosts npm --validate-https",
     "security-audit": "npm audit && npm run lint:lockfile"
   },

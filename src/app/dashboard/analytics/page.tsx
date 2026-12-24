@@ -19,7 +19,7 @@ interface ApiKeyData {
   key: {
     keyHash: string;
     keyPreview: string;
-    tierInfo: { tier: string; label: string; dailyLimit: number | string; monthlyPrice: number };
+    tierInfo: { tier: string; label: string; dailyLimit: number | string; monthlyPrice: number | null };
     label: string;
     created: string;
     expires: string | null;
@@ -197,7 +197,7 @@ export default function AnalyticsPage() {
       <div style={{ maxWidth: '480px', margin: '60px auto' }}>
         <div style={card}>
           <h1 style={{ color: '#f7931a', fontSize: '24px', marginBottom: '8px' }}>📊 Analytics Dashboard</h1>
-          <p style={{ color: '#888', fontSize: '13px', marginBottom: '24px' }}>Enter your API key to view usage analytics, cost breakdown, and health monitoring.</p>
+          <p style={{ color: '#888', fontSize: '13px', marginBottom: '24px' }}>Enter your API key to view your calls, your limit and the health of the API.</p>
 
           <form onSubmit={handleSubmit}>
             <div style={{ marginBottom: '16px' }}>
@@ -243,18 +243,6 @@ export default function AnalyticsPage() {
     .sort(([, a], [, b]) => b - a)
     .slice(0, 10)
     .map(([ep, count]) => ({ label: ep, value: count, max: Math.max(...Object.values(data.usage.endpointBreakdown), 1) }));
-
-  // Cost data
-  const costEndpoints = Object.entries(data.paymentHistory.byEndpoint)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 10)
-    .map(([ep, usd]) => ({ label: ep, value: Math.round(usd * 100) / 100, max: Math.max(...Object.values(data.paymentHistory.byEndpoint), 0.01) }));
-
-  // Projected monthly: if avg daily * 30
-  const dailyAvg = data.paymentHistory.dailyUsd
-    ? Object.values(data.paymentHistory.dailyUsd).reduce((a, b) => a + b, 0) / Math.max(Object.keys(data.paymentHistory.dailyUsd).length, 1)
-    : 0;
-  const projectedMonthly = dailyAvg * 30;
 
   // Uptime daily checks
   const uptimeDays = Object.entries(data.uptime.dailyHealth)
@@ -305,7 +293,7 @@ export default function AnalyticsPage() {
         <div style={card}>
           <div style={label}>Tier</div>
           <div style={{ ...value, color: tierConfig.tier === 'enterprise' ? '#a855f7' : tierConfig.tier === 'pro' ? '#4ade80' : '#888' }}>{tierConfig.label}</div>
-          <div style={subValue}>${tierConfig.monthlyPrice}/mo · {tierConfig.dailyLimit === 'unlimited' ? 'Unlimited' : `${tierConfig.dailyLimit} req/day`}</div>
+          <div style={subValue}>{tierConfig.dailyLimit === 'unlimited' ? 'Unlimited' : `${tierConfig.dailyLimit} req/day`}</div>
         </div>
         <div style={card}>
           <div style={label}>Today&apos;s Usage</div>
@@ -316,11 +304,6 @@ export default function AnalyticsPage() {
           <div style={{ height: '4px', background: '#1a1a1a', borderRadius: '2px', marginTop: '6px', overflow: 'hidden' }}>
             <div style={{ height: '100%', width: `${quotaPct}%`, background: quotaPct > 90 ? '#ef4444' : quotaPct > 70 ? '#f7931a' : '#4ade80', borderRadius: '2px', transition: 'width 0.3s' }} />
           </div>
-        </div>
-        <div style={card}>
-          <div style={label}>Total Revenue (USD)</div>
-          <div style={{ ...value, color: '#4ade80' }}>${data.paymentHistory.totalUsd.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
-          <div style={subValue}>Projected: ${projectedMonthly.toFixed(2)}/mo</div>
         </div>
         <div style={card}>
           <div style={label}>Good days of the last 7</div>
@@ -340,22 +323,6 @@ export default function AnalyticsPage() {
         <div style={card}>
           <div style={cardTitle}>🔥 Top 10 Endpoints</div>
           <HorizontalBarList items={topEndpoints} />
-        </div>
-
-        {/* Cost Breakdown */}
-        <div style={card}>
-          <div style={cardTitle}>💰 Cost by Endpoint (USD)</div>
-          <HorizontalBarList items={costEndpoints.map(c => ({ ...c, value: Math.round(c.value * 100) / 100, max: costEndpoints[0]?.max || 1 }))} />
-          <div style={{ marginTop: '12px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
-            <div>
-              <div style={label}>Total Spent</div>
-              <div style={{ color: '#4ade80', fontSize: '16px', fontWeight: 600 }}>${data.paymentHistory.totalUsd.toFixed(2)}</div>
-            </div>
-            <div>
-              <div style={label}>Projected Monthly</div>
-              <div style={{ color: '#f7931a', fontSize: '16px', fontWeight: 600 }}>${projectedMonthly.toFixed(2)}</div>
-            </div>
-          </div>
         </div>
       </div>
 
@@ -449,7 +416,7 @@ export default function AnalyticsPage() {
           </div>
           <div>
             <div style={label}>Tier</div>
-            <div style={{ color: '#e0e0e0', fontSize: '13px' }}>{data.key.tierInfo.label} (${data.key.tierInfo.monthlyPrice}/mo)</div>
+            <div style={{ color: '#e0e0e0', fontSize: '13px' }}>{data.key.tierInfo.label}</div>
           </div>
           <div>
             <div style={label}>Created</div>

@@ -1,3 +1,5 @@
+> **Old, not true any more, see [API.md](../../API.md).**
+
 ---
 title: "How x402 Micropayments Work: A Developer's Guide to Bitcoin-Native API Billing"
 description: "Learn how HTTP 402 + stablecoin micropayments let you pay $0.01–$0.05 per API query — no accounts, no Stripe, no subscriptions. A practical guide with code examples."

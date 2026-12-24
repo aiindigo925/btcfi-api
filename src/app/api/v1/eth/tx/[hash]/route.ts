@@ -9,11 +9,12 @@ async function get(_req: NextRequest, { params }: { params: Promise<{ hash: stri
     const data = await getEthTx(hash);
     return NextResponse.json({ success: true, data, meta: { endpoint: 'eth-tx', pricing: priced('$0.01/call') } });
   } catch (err) {
-    console.error('[ETH-TX] Error:', err);
-    const msg = err instanceof Error && (err.message.includes('Invalid') || err.message.includes('not found'))
+    const none = err instanceof Error && ['Invalid transaction hash', 'Transaction not found'].includes(err.message); // our own texts, word for word
+    if (!none) console.error('[eth/tx]', err);
+    const msg = none
       ? 'Transaction not found'
-      : 'Failed to fetch ETH transaction';
-    const status = msg === 'Transaction not found' ? 404 : 500;
+      : 'No Ethereum source answered. This says nothing about the transaction.';
+    const status = none ? 404 : 503;
     return NextResponse.json({ success: false, error: msg }, { status });
   }
 }

@@ -16,8 +16,8 @@ Thanks for your interest in contributing! This document provides guidelines for 
    ```
 4. **Configure** environment:
    ```bash
-   cp .env.example .env
-   # Edit .env with your local values
+   cp .env.example .env.local
+   # Edit .env.local with your local values
    ```
 5. **Run** the dev server:
    ```bash
